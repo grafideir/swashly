@@ -1,4 +1,5 @@
-# Her gönderimde ve çekme isteğinde: testleri çalıştırır, exe'yi derler ve
+# Her gönderimde ve çekme isteğinde: testleri çalıştırır, kurulum dosyasını ve
+# taşınabilir exe'yi derler, kurulumu deneyip kaldırır ve exe'leri
 # Actions sayfasında 14 gün indirilebilir bırakır (sürüm yayınlamaz).
 name: CI
 
@@ -34,16 +35,21 @@ jobs:
       - name: Testler
         run: npm test
 
-      - name: Exe derle
-        run: npx electron-builder --win portable --publish never
+      - name: Kurulum dosyası ve taşınabilir exe derle
+        run: npm run dist
 
       - name: Paketlenmiş uygulamada testler
         run: node test/run.js --app dist/win-unpacked/resources/app.asar
 
-      - name: Exe'yi sakla
+      - name: Kurulum testi (kur, aç, kaldır)
+        run: node test/installer.js
+
+      - name: Exe'leri sakla
         uses: actions/upload-artifact@v7
         with:
-          name: GrafideirFontLibrary-portable
-          path: dist/*-portable.exe
+          name: GrafideirFontLibrary
+          path: |
+            dist/*-setup.exe
+            dist/*-portable.exe
           retention-days: 14
           if-no-files-found: error

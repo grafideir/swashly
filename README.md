@@ -8,14 +8,16 @@ Windows için açık kaynaklı font yöneticisi. Fontları Windows'a **kurmadan*
 
 ## Kurulum / Installation
 
-- **Hazır sürüm:** [Releases](../../releases) sayfasından `GrafideirFontLibrary-x.y.z-portable.exe` dosyasını indirin. Kurulum gerektirmez.
-  Exe dijital olarak imzalı olmadığı için Windows SmartScreen ilk açılışta uyarı gösterebilir (“Ek bilgi → Yine de çalıştır”).
+- **Kurulum (önerilen):** [Releases](../../releases) sayfasından `GrafideirFontLibrary-x.y.z-setup.exe` dosyasını indirip çalıştırın. Başlat menüsü ve masaüstü kısayolu oluşturur; Ayarlar → Uygulamalar'dan kaldırılabilir. Yönetici izni gerekmez (isterseniz tüm kullanıcılar için de kurulabilir).
+- **Taşınabilir:** `GrafideirFontLibrary-x.y.z-portable.exe` kurulum gerektirmez; USB bellekten de çalışır.
+- Dosyalar dijital olarak imzalı olmadığı için Windows SmartScreen ilk açılışta uyarı gösterebilir (“Ek bilgi → Yine de çalıştır”). İndirdiğiniz dosyayı sürüm notundaki SHA-256 değeriyle doğrulayabilirsiniz.
+- Kaldırma ayarlarınızı ve kitaplığınızı silmez; bunlar `%APPDATA%\GrafideirFontLibrary` klasöründe kalır.
 - **Kaynaktan:**
   ```
   npm install
   npm start
   ```
-- **Paketleme:** `npm run dist` → `dist/` klasörü
+- **Paketleme:** `npm run dist` → `dist/` klasöründe kurulum dosyası ve taşınabilir exe
 
 Ayarlar ve kitaplık bilgisi `%APPDATA%\GrafideirFontLibrary` klasöründe tutulur. Uygulama hiçbir veriyi dışarı göndermez; tek ağ trafiği Google Fonts kataloğu ve font dosyalarıdır.
 
@@ -57,6 +59,7 @@ Testler uygulamayı gerçekten açar, geçici bir profille adımları çalışt�
 npm test                 # temel paket: işlevler, güvenlik, kötü niyetli fontlar, senkron, çökme (~40 sn)
 npm run test:stress      # yoğun kullanım: toplu etkinleştirme, eşzamanlı istekler, 300 MB belge, arayüz (~3 dk)
 npm run test:packaged    # hepsi, paketlenmiş uygulamaya karşı (önce npm run dist)
+npm run test:installer -- --yes   # kurulum dosyasını gerçekten kurar, açar ve kaldırır (CI'da her seferinde çalışır)
 node test/run.js crash   # adında "crash"/"çökme" geçen testler; --verbose ile ayrıntılı çıktı, --keep ile geçici klasör kalır
 ```
 

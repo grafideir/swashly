@@ -9,7 +9,8 @@
     "test": "node test/run.js",
     "test:stress": "node test/run.js --stress",
     "test:packaged": "node test/run.js --all --app dist/win-unpacked/resources/app.asar",
-    "dist": "electron-builder --win portable"
+    "test:installer": "node test/installer.js",
+    "dist": "electron-builder --win nsis portable --publish never"
   },
   "build": {
     "appId": "com.grafideir.fontlibrary",
@@ -22,16 +23,35 @@
       "package.json"
     ],
     "win": {
-      "target": "portable",
+      "target": [
+        "nsis",
+        "portable"
+      ],
       "icon": "renderer/icon.png"
+    },
+    "nsis": {
+      "artifactName": "GrafideirFontLibrary-${version}-setup.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "GrafideirFontLibrary",
+      "uninstallDisplayName": "GrafideirFontLibrary",
+      "multiLanguageInstaller": true,
+      "installerLanguages": [
+        "tr_TR",
+        "en_US"
+      ],
+      "displayLanguageSelector": false,
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "GrafideirFontLibrary-${version}-portable.exe"
     },
     "asarUnpack": [
       "node_modules/koffi/**/*",
       "node_modules/@koromix/**/*"
     ],
-    "portable": {
-      "artifactName": "GrafideirFontLibrary-${version}-portable.exe"
-    },
     "directories": {
       "output": "dist"
     }

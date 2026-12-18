@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+// Kurulum dosyası testi: sessiz kurulum, dosyalar, kısayollar, kayıt defteri, uygulamanın
+// açılması, sessiz kaldırma ve geride bir şey kalmaması.
+//
+//   node test/installer.js [setup.exe] --yes
+//
+// Bilgisayara gerçekten kurup kaldırdığı için (Başlat menüsü, masaüstü kısayolu, kayıt
+// defteri) yerelde yalnızca --yes ile çalışır; GitHub Actions'ta (CI) kendiliğinden çalışır.
+const { spawnSync, spawn } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const pkg = require(path.join(ROOT, 'package.json'));
+const NAME = pkg.build.productName;
+const args = process.argv.slice(2);
+if (process.platform !== 'win32') { console.error('Yalnızca Windows.'); process.exit(1); }
+if (!process.env.CI && !args.includes('--yes')) {
+  console.error('Bu test uygulamayı bilgisayara kurup kaldırır. Çalıştırmak için: node test/installer.js --yes');
+  process.exit(2);
+}
+const setup = path.resolve(args.find(a => !a.startsWith('--')) || path.join(ROOT, 'dist', `${NAME}-${pkg.version}-setup.exe`));
+if (!fs.existsSync(setup)) { console.error('Kurulum dosyası yok: ' + setup + '\nÖnce: npm run dist'); process.exit(1); }
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const ps = cmd => {
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; ${cmd}`], { encoding: 'utf8' });
+  return (r.stdout || '').trim();
+};
+async function until(fn, ms, every = 500) {
+  const t = Date.now();
+  while (Date.now() - t < ms) { const v = fn(); if (v) return v; await sleep(every); }
+  return false;
+}
+
+const fails = [];
+let count = 0;
+const ok = (cond, msg) => { count++; console.log(`${cond ? '  ✓' : '  ✗'} ${msg}`); if (!cond) fails.push(msg); };
+
+const uninstallEntry = () => {
+  const out = ps(`Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like '${NAME}*' } | Select-Object -First 1 DisplayName, DisplayVersion, InstallLocation, UninstallString, Publisher | ConvertTo-Json -Compress`);
+  try { return out ? JSON.parse(out) : null; } catch { return null; }
+};
+const shortcutTarget = lnk => ps(`if (Test-Path -LiteralPath '${lnk}') { (New-Object -ComObject WScript.Shell).CreateShortcut('${lnk}').TargetPath }`);
+const appProcesses = dir => ps(`@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith('${dir}', 'OrdinalIgnoreCase') }).Count`);
+const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith('${dir}', 'OrdinalIgnoreCase') } | Stop-Process -Force`);
+
+(async () => {
+  console.log(`Kurulum testi: ${path.basename(setup)}\n`);
+  if (uninstallEntry()) { console.error(`${NAME} bu bilgisayarda zaten kurulu; test mevcut kurulumu bozmamak için durdu.`); process.exit(1); }
+
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gfl-install-')), NAME);
+  const exe = path.join(dir, NAME + '.exe');
+  const desktop = ps(`[Environment]::GetFolderPath('Desktop')`);
+  const startMenu = ps(`[Environment]::GetFolderPath('Programs')`);
+  const lnkDesktop = path.join(desktop, NAME + '.lnk');
+  const lnkStart = path.join(startMenu, NAME + '.lnk');
+  const userData = path.join(process.env.APPDATA, NAME);
+
+  try {
+    // 1. Sessiz kurulum (/D son argüman olmalı ve tırnaksız yazılır).
+    const t0 = Date.now();
+    const r = spawnSync(setup, ['/S', `/D=${dir}`], { windowsVerbatimArguments: true, timeout: 300000 });
+    ok(r.status === 0, `sessiz kurulum bitti (çıkış kodu ${r.status}, ${((Date.now() - t0) / 1000).toFixed(0)} sn)`);
+    await sleep(2000);
+    killApp(dir); // kurulum sonrası kendiliğinden açıldıysa kapat
+
+    // 2. Dosyalar
+    ok(fs.existsSync(exe), 'uygulama dosyası kuruldu');
+    ok(fs.existsSync(path.join(dir, `Uninstall ${NAME}.exe`)), 'kaldırma programı kuruldu');
+    ok(fs.existsSync(path.join(dir, 'resources', 'app.asar')), 'uygulama paketi (app.asar) var');
+    ok(fs.existsSync(path.join(dir, 'resources', 'app.asar.unpacked', 'node_modules', 'koffi')), 'font etkinleştirme kitaplığı (koffi) paket dışında');
+
+    // 3. Kayıt defteri (Ayarlar → Uygulamalar)
+    const entry = uninstallEntry();
+    ok(!!entry, '"Uygulamalar" listesine eklendi');
+    ok(entry && entry.DisplayVersion === pkg.version, `görünen sürüm ${entry && entry.DisplayVersion}`);
+    ok(entry && path.resolve(entry.InstallLocation || '') === path.resolve(dir), 'kurulum klasörü doğru kaydedildi');
+
+    // 4. Kısayollar
+    ok(path.resolve(shortcutTarget(lnkStart) || '.') === exe, 'Başlat menüsü kısayolu uygulamayı gösteriyor');
+    ok(path.resolve(shortcutTarget(lnkDesktop) || '.') === exe, 'masaüstü kısayolu uygulamayı gösteriyor');
+
+    // 5. Uygulama açılıyor mu? (init çalışınca scan-cache.json yazılır)
+    const cache = path.join(userData, 'scan-cache.json');
+    const before = fs.existsSync(cache) ? fs.statSync(cache).mtimeMs : 0;
+    const child = spawn(exe, [], { detached: true, stdio: 'ignore' });
+    child.unref();
+    const title = await until(() => ps(`(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${exe}' -and $_.MainWindowTitle } | Select-Object -First 1).MainWindowTitle`), 60000, 1000);
+    ok(title === NAME, `uygulama penceresi açıldı (${title || 'pencere yok'})`);
+    const inited = await until(() => fs.existsSync(cache) && fs.statSync(cache).mtimeMs > before, 60000, 1000);
+    ok(!!inited, 'uygulama kitaplığı yükledi');
+    ps(`Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${exe}' } | ForEach-Object { $_.CloseMainWindow() | Out-Null }`);
+    const closed = await until(() => appProcesses(dir) === '0', 20000);
+    ok(!!closed, 'uygulama normal kapandı');
+    killApp(dir);
+    const log = path.join(userData, 'error.log');
+    ok(!fs.existsSync(log) || !/uncaught|rejection/.test(fs.readFileSync(log, 'utf8')), 'hata günlüğünde beklenmeyen hata yok');
+
+    // 6. Sessiz kaldırma (kaldırıcı kendini geçici klasöre kopyalayıp oradan çalışır)
+    spawnSync(path.join(dir, `Uninstall ${NAME}.exe`), ['/S'], { timeout: 120000 });
+    const gone = await until(() => !fs.existsSync(exe), 90000, 1000);
+    ok(!!gone, 'kaldırma uygulama dosyalarını sildi');
+    await sleep(2000);
+    ok(!uninstallEntry(), '"Uygulamalar" listesinden çıkarıldı');
+    ok(!fs.existsSync(lnkStart), 'Başlat menüsü kısayolu silindi');
+    ok(!fs.existsSync(lnkDesktop), 'masaüstü kısayolu silindi');
+    ok(fs.existsSync(path.join(userData, 'library.json')), 'kullanıcı kitaplığı (ayarlar, koleksiyonlar) korundu');
+  } catch (e) {
+    fails.push('test çalıştırılamadı: ' + (e.stack || e));
+  } finally {
+    // Test yarıda kesildiyse geride kurulum bırakma.
+    killApp(dir);
+    const un = path.join(dir, `Uninstall ${NAME}.exe`);
+    if (fs.existsSync(un)) { spawnSync(un, ['/S'], { timeout: 120000 }); await until(() => !fs.existsSync(exe), 60000, 1000); }
+    try { fs.rmSync(path.dirname(dir), { recursive: true, force: true }); } catch { /* */ }
+  }
+
+  console.log(`\n${count - fails.length}/${count} denetim geçti`);
+  if (fails.length) { console.log('Başarısız:\n' + fails.map(f => '  - ' + f).join('\n')); process.exit(1); }
+})();

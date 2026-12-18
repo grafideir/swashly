@@ -5,6 +5,15 @@ oluşturulur; dosya boyutu ve SHA-256 değeri derleme sırasında eklenir. Yeni 
 buraya bir bölüm ekleyin, `package.json` içindeki sürümü güncelleyin, sonra etiketi gönderin
 (ayrıntılar README'nin "Sürüm yayınlama" bölümünde).
 
+## [1.1.0] – Kurulum dosyası ve otomatik güncelleme
+
+### Yeni
+- **Kurulum dosyası:** `GrafideirFontLibrary-1.1.0-setup.exe` ile uygulama kurulabilir. Başlat menüsü ve masaüstü kısayolu oluşturur, Ayarlar → Uygulamalar'dan kaldırılabilir, yönetici izni gerektirmez. Kaldırma ayarlarınızı ve kitaplığınızı silmez.
+- Taşınabilir sürüm (`-portable.exe`) olduğu gibi sunulmaya devam ediyor.
+
+### English
+- **Installer:** `GrafideirFontLibrary-1.1.0-setup.exe` adds Start menu and desktop shortcuts, can be removed from Settings → Apps and needs no admin rights. Uninstalling keeps your settings and library. The portable build is still available.
+
 ## [1.0.1] – Güvenlik ve kararlılık güncellemesi
 
 **1.0.0 kullanan herkesin bu sürüme geçmesi önerilir.** Bu sürüm güvenlik açıklarını kapatır.

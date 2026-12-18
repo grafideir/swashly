@@ -1,4 +1,5 @@
-# v1.2.3 biçiminde bir etiket gönderildiğinde: testleri çalıştırır, exe'yi derler,
+# v1.2.3 biçiminde bir etiket gönderildiğinde: testleri çalıştırır, kurulum dosyasını ve
+# taşınabilir exe'yi derler, kurulumu dener,
 # CHANGELOG.md'den sürüm notunu hazırlar (boyut ve SHA-256 eklenir) ve TASLAK bir
 # GitHub sürümü oluşturur. Taslağı GitHub'da gözden geçirip "Publish release" ile yayınlayın.
 name: Release
@@ -47,11 +48,14 @@ jobs:
       - name: Testler
         run: npm test
 
-      - name: Exe derle
-        run: npx electron-builder --win portable --publish never
+      - name: Kurulum dosyası ve taşınabilir exe derle
+        run: npm run dist
 
       - name: Paketlenmiş uygulamada testler
         run: node test/run.js --app dist/win-unpacked/resources/app.asar
+
+      - name: Kurulum testi (kur, aç, kaldır)
+        run: node test/installer.js
 
       - name: Taslak sürüm oluştur
         env:
@@ -59,11 +63,14 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
-          $exe = "dist/GrafideirFontLibrary-$env:VERSION-portable.exe"
-          if (-not (Test-Path $exe)) { throw "Derlenen dosya bulunamadı: $exe" }
-          $title = node scripts/release-notes.js $env:VERSION $exe release-notes.md
+          $setup = "dist/GrafideirFontLibrary-$env:VERSION-setup.exe"
+          $portable = "dist/GrafideirFontLibrary-$env:VERSION-portable.exe"
+          # latest.yml ve .blockmap: uygulama içi otomatik güncelleme bu dosyaları okur.
+          $files = @($setup, $portable, "$setup.blockmap", 'dist/latest.yml')
+          foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Derlenen dosya bulunamadı: $f" } }
+          $title = node scripts/release-notes.js $env:VERSION release-notes.md $setup $portable
           if ($LASTEXITCODE) { throw 'Sürüm notu hazırlanamadı.' }
-          gh release create $env:GITHUB_REF_NAME $exe --draft --verify-tag --title "$title" --notes-file release-notes.md
+          gh release create $env:GITHUB_REF_NAME @files --draft --verify-tag --title "$title" --notes-file release-notes.md
           if ($LASTEXITCODE) { throw 'Sürüm oluşturulamadı.' }
           "### Taslak sürüm hazır: $title" >> $env:GITHUB_STEP_SUMMARY
           Get-Content release-notes.md -Encoding utf8 >> $env:GITHUB_STEP_SUMMARY

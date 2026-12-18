@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Sürüm notunu CHANGELOG.md'den çıkarır, exe'nin boyutunu ve SHA-256 değerini ekler.
+// Sürüm notunu CHANGELOG.md'den çıkarır; indirme dosyalarının boyutunu ve SHA-256 değerini ekler.
 //
-//   node scripts/release-notes.js <sürüm> <exe> <notlar.md>
+//   node scripts/release-notes.js <sürüm> <notlar.md> <dosya.exe> [dosya.exe ...]
 //
 // Başlığı standart çıktıya yazar. Sürümün CHANGELOG'da bölümü yoksa hata verir,
 // böylece notsuz sürüm yayınlanmaz.
@@ -9,9 +9,9 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const [, , version, exe, out] = process.argv;
-if (!version || !exe || !out) {
-  console.error('Kullanım: node scripts/release-notes.js <sürüm> <exe> <notlar.md>');
+const [, , version, out, ...files] = process.argv;
+if (!version || !out || !files.length) {
+  console.error('Kullanım: node scripts/release-notes.js <sürüm> <notlar.md> <dosya.exe> [dosya.exe ...]');
   process.exit(2);
 }
 
@@ -29,23 +29,38 @@ if (!body) {
   process.exit(1);
 }
 
-const data = fs.readFileSync(exe);
-const sha = crypto.createHash('sha256').update(data).digest('hex').toUpperCase();
-const mb = (data.length / 1048576).toFixed(1).replace('.', ',');
-const name = path.basename(exe);
+const describe = name => /-setup\.exe$/i.test(name) ? 'Kurulum (önerilen) / Installer (recommended)'
+  : /-portable\.exe$/i.test(name) ? 'Taşınabilir, kurulum gerektirmez / Portable, no install'
+  : '';
+const rows = files.map(f => {
+  const data = fs.readFileSync(f);
+  const name = path.basename(f);
+  return {
+    name,
+    what: describe(name),
+    size: `${(data.length / 1048576).toFixed(1).replace('.', ',')} MB`,
+    sha: crypto.createHash('sha256').update(data).digest('hex').toUpperCase()
+  };
+});
 
 const notes = `${body}
 
 ---
 
-**Dosya:** \`${name}\` — ${data.length.toLocaleString('tr-TR')} bayt (~${mb} MB)
+### İndirme / Download
 
-**SHA-256:** \`${sha}\`
+| Dosya / File | | Boyut / Size |
+|---|---|---|
+${rows.map(r => `| \`${r.name}\` | ${r.what} | ${r.size} |`).join('\n')}
+
+**SHA-256**
+
+${rows.map(r => `- \`${r.name}\`  \n  \`${r.sha}\``).join('\n')}
 
 Doğrulamak için PowerShell'de / To verify in PowerShell:
 
 \`\`\`powershell
-(Get-FileHash .\\${name} -Algorithm SHA256).Hash
+(Get-FileHash .\\${rows[0].name} -Algorithm SHA256).Hash
 \`\`\`
 `;
 fs.writeFileSync(out, notes);
