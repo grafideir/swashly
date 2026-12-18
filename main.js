@@ -649,16 +649,19 @@ function createWindow() {
 }
 
 async function runTest() {
-  win.webContents.on('console-message', (e, level, message) => {
-    console.log('[console]', e.level ?? level, e.message ?? message);
-  });
+  win.webContents.on('console-message', e => console.log('[console]', e.level, e.message));
   const wait = ms => new Promise(r => setTimeout(r, ms));
   await new Promise(r => win.webContents.once('did-finish-load', r));
-  for (const step of TEST.steps || []) {
+  // Her adımın sonucu "[step N] <json>" satırı olarak yazılır; test/run.js bunları okur.
+  const steps = TEST.steps || [];
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
     if (step.wait) await wait(step.wait);
     if (step.js) {
-      try { const r = await win.webContents.executeJavaScript(step.js); if (r !== undefined) console.log('[js]', JSON.stringify(r)); }
-      catch (err) { console.log('[js-error]', err.message); }
+      let out;
+      try { const r = await win.webContents.executeJavaScript(step.js); out = r === undefined ? null : r; }
+      catch (err) { out = { __error: err.message }; }
+      console.log(`[step ${i}]`, JSON.stringify(out));
     }
     if (step.shot) { const img = await win.webContents.capturePage(); fs.writeFileSync(step.shot, img.toPNG()); console.log('[shot]', step.shot); }
   }
