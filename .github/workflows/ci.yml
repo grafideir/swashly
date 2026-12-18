@@ -1,0 +1,49 @@
+# Her gönderimde ve çekme isteğinde: testleri çalıştırır, exe'yi derler ve
+# Actions sayfasında 14 gün indirilebilir bırakır (sürüm yayınlamaz).
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['**.md', 'LICENSE']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Bağımlılıkları kur
+        run: npm ci
+
+      - name: Testler
+        run: npm test
+
+      - name: Exe derle
+        run: npx electron-builder --win portable --publish never
+
+      - name: Paketlenmiş uygulamada testler
+        run: node test/run.js --app dist/win-unpacked/resources/app.asar
+
+      - name: Exe'yi sakla
+        uses: actions/upload-artifact@v7
+        with:
+          name: GrafideirFontLibrary-portable
+          path: dist/*-portable.exe
+          retention-days: 14
+          if-no-files-found: error

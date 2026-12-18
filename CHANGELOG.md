@@ -1,0 +1,47 @@
+# Sürüm geçmişi / Changelog
+
+Her sürüm `## [sürüm] – başlık` satırıyla başlar. GitHub'daki sürüm notu bu bölümden otomatik
+oluşturulur; dosya boyutu ve SHA-256 değeri derleme sırasında eklenir. Yeni sürüm için önce
+buraya bir bölüm ekleyin, `package.json` içindeki sürümü güncelleyin, sonra etiketi gönderin
+(ayrıntılar README'nin "Sürüm yayınlama" bölümünde).
+
+## [1.0.1] – Güvenlik ve kararlılık güncellemesi
+
+**1.0.0 kullanan herkesin bu sürüme geçmesi önerilir.** Bu sürüm güvenlik açıklarını kapatır.
+
+### Güvenlik
+- Arayüz üzerinden bilgisayarda dosya çalıştırılabilmesine yol açan açık kapatıldı.
+- Pencere artık uygulama dışındaki bir adrese yönlendirilemez; ana sürece yalnızca uygulamanın kendi sayfası komut gönderebilir. Arayüz sandbox içinde çalışır.
+- Font dosyası sunucusu yalnızca kitaplıktaki font dosyalarını verir.
+- Font adlarındaki görünmez ve yön değiştiren karakterler temizlenir.
+- Ayar dosyası, Google kataloğu ve senkron dosyası doğrulanır.
+- Dışa aktarılan CSS'de font adları güvenli biçimde yazılır.
+
+### Kararlılık
+- Bozuk ayar dosyası artık uygulamanın açılmasını engellemez; eski dosya yedeklenir.
+- Çok büyük belgelerle otomatik etkinleştirmede oluşan çökme giderildi.
+- Çok sayıda font etkinleştirilirken arayüz artık donmaz; aynı anda gelen istekler birbirini ezmez.
+- Windows'ta kurulu fontlar etkinleştirilmez ve kaldırılmaz.
+- Hatalar `%APPDATA%\GrafideirFontLibrary\error.log` dosyasına yazılır.
+
+### Düzeltmeler
+- Tarayıcının önizleyemediği fontlarda Bilgi ve lisans sekmesi yine çalışır.
+- Kopyalama düğmeleri daha güvenilir çalışır.
+- Boyut kaydırıcısı daha akıcı.
+
+### English
+Security and stability update. **All 1.0.0 users should upgrade.** It closes a flaw that let files on the computer be run from the app's interface, blocks navigation away from the app, sandboxes the renderer and validates all stored and synced data. Corrupt settings no longer stop the app from starting, very large documents no longer crash auto-activation, and bulk activation no longer freezes the UI.
+
+## [1.0.0] – İlk sürüm
+
+Windows için açık kaynaklı font yöneticisinin ilk sürümü.
+
+- Fontları Windows'a kurmadan etkinleştirme; uygulama açılınca önceki oturumun fontları geri gelir.
+- Google Fonts kataloğu ve yerel klasörler tek kitaplıkta: koleksiyonlar, favoriler, etiketler, son kullanılanlar.
+- Liste ve ızgara önizleme, gelişmiş filtreler, glif tarayıcısı ve belirli karakterleri içeren fontları bulma.
+- Lisans ve gömme izni bilgisi, CSS ve koleksiyon dışa aktarma, örnek sayfa yazdırma.
+- Bulut klasörü üzerinden koleksiyon senkronizasyonu ve belgelerdeki fontları otomatik etkinleştirme.
+- Yedi renk teması.
+
+### English
+First release of an open-source font manager for Windows: activate fonts without installing them, browse Google Fonts and local folders in one library, preview, inspect glyphs and licenses, export CSS and sync collections.

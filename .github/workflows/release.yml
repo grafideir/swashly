@@ -1,0 +1,69 @@
+# v1.2.3 biçiminde bir etiket gönderildiğinde: testleri çalıştırır, exe'yi derler,
+# CHANGELOG.md'den sürüm notunu hazırlar (boyut ve SHA-256 eklenir) ve TASLAK bir
+# GitHub sürümü oluşturur. Taslağı GitHub'da gözden geçirip "Publish release" ile yayınlayın.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Etiket, sürüm ve sürüm notunu denetle
+        id: meta
+        run: |
+          $v = (Get-Content package.json -Raw -Encoding utf8 | ConvertFrom-Json).version
+          if ("v$v" -ne $env:GITHUB_REF_NAME) {
+            throw "Etiket $env:GITHUB_REF_NAME, package.json sürümüyle (v$v) aynı değil. package.json'u güncelleyip yeni etiket gönderin."
+          }
+          if (-not (Select-String -Path CHANGELOG.md -Pattern "^## \[$([regex]::Escape($v))\]" -Quiet)) {
+            throw "CHANGELOG.md içinde '## [$v] – başlık' bölümü yok."
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Bağımlılıkları kur
+        run: npm ci
+
+      - name: Testler
+        run: npm test
+
+      - name: Exe derle
+        run: npx electron-builder --win portable --publish never
+
+      - name: Paketlenmiş uygulamada testler
+        run: node test/run.js --app dist/win-unpacked/resources/app.asar
+
+      - name: Taslak sürüm oluştur
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+          $exe = "dist/GrafideirFontLibrary-$env:VERSION-portable.exe"
+          if (-not (Test-Path $exe)) { throw "Derlenen dosya bulunamadı: $exe" }
+          $title = node scripts/release-notes.js $env:VERSION $exe release-notes.md
+          if ($LASTEXITCODE) { throw 'Sürüm notu hazırlanamadı.' }
+          gh release create $env:GITHUB_REF_NAME $exe --draft --verify-tag --title "$title" --notes-file release-notes.md
+          if ($LASTEXITCODE) { throw 'Sürüm oluşturulamadı.' }
+          "### Taslak sürüm hazır: $title" >> $env:GITHUB_STEP_SUMMARY
+          Get-Content release-notes.md -Encoding utf8 >> $env:GITHUB_STEP_SUMMARY

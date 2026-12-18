@@ -1,5 +1,7 @@
 # GrafideirFontLibrary
 
+[![CI](https://github.com/grafideir/grafideir-font-library/actions/workflows/ci.yml/badge.svg)](https://github.com/grafideir/grafideir-font-library/actions/workflows/ci.yml)
+
 Windows için açık kaynaklı font yöneticisi. Fontları Windows'a **kurmadan** etkinleştirir, Google Fonts kataloğunu ve yerel klasörlerinizi tek bir kitaplıkta toplar.
 
 *An open-source font manager for Windows. Activate fonts without installing them, browse Google Fonts and your local folders in one library, organize collections, inspect glyphs and licensing.*
@@ -70,6 +72,28 @@ node test/run.js crash   # adında "crash"/"çökme" geçen testler; --verbose i
 Testler etkinleştirdikleri fontları sonunda Windows'tan kaldırır ve geçici klasörleri siler. Temel paket panoya bir kez "GFL test" yazar. Yoğun kullanım testleri ~300 MB geçici dosya yazar ve Windows'un font ekleme hızı nedeniyle birkaç dakika sürer.
 
 *Tests launch the real app with a throwaway profile and check the results. Windows only. Run `npm test` before every release; `npm run test:stress` and `npm run test:packaged` for larger changes.*
+
+## Sürüm yayınlama / Releasing
+
+Derleme ve sürüm oluşturma GitHub Actions ile otomatiktir:
+
+- **CI** (`.github/workflows/ci.yml`): her gönderimde ve çekme isteğinde testleri çalıştırır, exe'yi derler, paketlenmiş uygulamayı da test eder. Exe, Actions sayfasında 14 gün indirilebilir kalır.
+- **Release** (`.github/workflows/release.yml`): `v1.2.3` biçiminde bir etiket gönderildiğinde testleri çalıştırır, exe'yi derler ve notları hazır bir **taslak** sürüm oluşturur. Notlar `CHANGELOG.md`'den alınır; dosya boyutu ve SHA-256 otomatik eklenir.
+
+Yeni sürüm için:
+
+1. `CHANGELOG.md`'nin en üstüne `## [1.0.2] – Başlık` bölümünü yazın (Türkçe notlar ve kısa bir `### English` bölümü).
+2. Sürümü güncelleyin: `npm version 1.0.2 --no-git-tag-version` (`package.json` ve `package-lock.json`).
+3. Değişiklikleri `main`'e gönderin, sonra etiketi gönderin:
+   ```
+   git tag v1.0.2
+   git push origin v1.0.2
+   ```
+4. Actions'taki **Release** iş akışı bitince (~10 dk) GitHub → **Releases**'ta taslak sürüm belirir. Gözden geçirip **Publish release** ile yayınlayın.
+
+Etiket `package.json` sürümüyle eşleşmezse, `CHANGELOG.md`'de bölüm yoksa ya da bir test başarısız olursa sürüm oluşturulmaz.
+
+*Releases are built by GitHub Actions: push a `vX.Y.Z` tag matching `package.json` with a `CHANGELOG.md` section, and a draft release with the exe and its SHA-256 appears under Releases.*
 
 ## Lisans / License
 
