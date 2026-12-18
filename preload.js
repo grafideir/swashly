@@ -1,0 +1,30 @@
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+const invoke = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
+
+contextBridge.exposeInMainWorld('api', {
+  init: () => invoke('init'),
+  toggleProvider: (name, on) => invoke('provider:toggle', name, on),
+  refreshProvider: () => invoke('provider:refresh'),
+  addFolder: paths => invoke('folder:add', paths),
+  removeFolder: id => invoke('folder:remove', id),
+  rescan: () => invoke('folder:rescan'),
+  activate: (ids, on) => invoke('activate', ids, on),
+  set: (key, value) => invoke('store:set', key, value),
+  details: id => invoke('font:details', id),
+  fontUrl: id => invoke('font:url', id),
+  glyphSearch: (cp, ids) => invoke('glyph:search', cp, ids),
+  exportFonts: (ids, name) => invoke('export:fonts', ids, name),
+  exportCss: (css, name) => invoke('export:css', css, name),
+  autoFile: () => invoke('auto:file'),
+  autoPaths: paths => invoke('auto:paths', paths),
+  pathForFile: file => webUtils.getPathForFile(file),
+  openPath: p => invoke('shell:openPath', p),
+  pickFolder: title => invoke('pick:folder', title),
+  syncNow: () => invoke('sync:now'),
+  syncExport: () => invoke('sync:export'),
+  showInFolder: id => invoke('shell:show', id),
+  openUrl: url => invoke('shell:open', url),
+  win: cmd => ipcRenderer.send('win', cmd),
+  on: (ch, fn) => ipcRenderer.on(ch, (_e, ...a) => fn(...a))
+});

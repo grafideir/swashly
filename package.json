@@ -1,0 +1,50 @@
+{
+  "name": "grafideir-font-library",
+  "productName": "GrafideirFontLibrary",
+  "version": "1.0.0",
+  "description": "Open-source font manager for Windows: activate fonts without installing, Google Fonts, collections, glyphs.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.grafideir.fontlibrary",
+    "productName": "GrafideirFontLibrary",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable",
+      "icon": "renderer/icon.png"
+    },
+    "asarUnpack": [
+      "node_modules/koffi/**/*",
+      "node_modules/@koromix/**/*"
+    ],
+    "portable": {
+      "artifactName": "GrafideirFontLibrary-${version}-portable.exe"
+    },
+    "directories": {
+      "output": "dist"
+    }
+  },
+  "dependencies": {
+    "fontkit": "^3.1.1",
+    "koffi": "^3.5.1"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "allowScripts": {
+    "koffi@3.5.1": true,
+    "electron-winstaller": false
+  },
+  "author": "Kadir Kartakgül",
+  "license": "MIT"
+}

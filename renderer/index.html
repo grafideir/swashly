@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' fontfile: https://fonts.gstatic.com data:; connect-src 'self' fontfile: https://fonts.googleapis.com https://fonts.gstatic.com; img-src 'self' data:">
+<title>GrafideirFontLibrary</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="theme-dark">
+<div id="app">
+  <header class="titlebar">
+    <img class="logo" src="icon.png" alt="">
+    <button class="appmenu-btn" id="appMenuBtn">GrafideirFontLibrary <span class="caret" data-icon="caretDown"></span></button>
+    <div class="search-wrap">
+      <span class="search-ico" data-icon="search"></span>
+      <input id="search" type="text" placeholder="Fontlarda ara" spellcheck="false" autocomplete="off">
+      <button class="search-clear" id="searchClear" data-icon="x" hidden></button>
+    </div>
+    <button class="tb-btn" id="superBtn" title="Gelişmiş filtreler (SuperSearch)"><span data-icon="sparkle"></span>Filtreler</button>
+    <button class="tb-btn" id="sortBtn" title="Sırala"><span data-icon="sort"></span>Sırala</button>
+    <span class="tb-grow"></span>
+    <button class="icon-btn" id="railToggle" title="Kenar çubuğunu aç/kapat (Ctrl+B)" data-icon="sidebar"></button>
+    <button class="icon-btn" id="helpBtn" title="Yardım ve kısayollar" data-icon="help"></button>
+    <div class="win-ctl">
+      <button class="win-btn" data-win="min" data-icon="winMin"></button>
+      <button class="win-btn" data-win="max" data-icon="winMax"></button>
+      <button class="win-btn close" data-win="close" data-icon="winClose"></button>
+    </div>
+  </header>
+
+  <div class="body">
+    <aside class="sidebar" id="sidebar">
+      <nav class="navtabs">
+        <button class="rail-btn active" data-page="fonts"><span data-icon="fonts"></span>Fontlar</button>
+        <button class="rail-btn" data-page="glyphs"><span data-icon="glyph"></span>Glifler</button>
+        <button class="rail-btn" data-page="auto"><span data-icon="target"></span>Otomatik</button>
+        <button class="rail-btn" data-page="settings"><span data-icon="gear"></span>Ayarlar</button>
+      </nav>
+      <div class="side-scroll">
+        <div class="side-group" id="libraryNav"></div>
+        <section class="side-section" data-section="collections">
+          <h3>Koleksiyonlar<span class="tri" data-icon="chevDown"></span></h3>
+          <div class="side-items" id="collectionsNav"></div>
+          <input class="new-collection" id="newCollection" placeholder="+ Yeni koleksiyon" spellcheck="false">
+        </section>
+        <section class="side-section" data-section="providers">
+          <h3>Kaynaklar<span class="tri" data-icon="chevDown"></span></h3>
+          <div class="side-items" id="providersNav"></div>
+        </section>
+        <section class="side-section" data-section="folders">
+          <h3>Klasörler<span class="tri" data-icon="chevDown"></span></h3>
+          <div class="side-items" id="foldersNav"></div>
+        </section>
+        <section class="side-section" data-section="tags">
+          <h3>Etiketler<span class="tri" data-icon="chevDown"></span></h3>
+          <div class="side-items" id="tagsNav"></div>
+        </section>
+      </div>
+      <button class="side-add" id="addFolderBtn"><span data-icon="folderPlus"></span>Font klasörü ekle</button>
+    </aside>
+
+    <main class="content" id="content">
+      <div class="toolbar">
+        <div class="ptext">
+          <span class="ptext-ico" data-icon="type"></span>
+          <input id="previewText" spellcheck="false" placeholder="Önizleme metni yazın">
+          <button class="icon-btn" id="presetBtn" title="Hazır metinler" data-icon="caretDown"></button>
+        </div>
+        <div class="sizebox">
+          <input type="range" id="sizeSlider" min="8" max="200" value="42">
+          <span class="size-label" id="sizeLabel">42px</span>
+        </div>
+        <div class="seg">
+          <button class="icon-btn" id="alignBtn" title="Hizalama" data-icon="alignLeft"></button>
+          <button class="icon-btn" id="colorBtn" title="Önizleme renkleri" data-icon="palette"></button>
+          <button class="icon-btn" id="invertBtn" title="Önizleme renklerini ters çevir" data-icon="contrast"></button>
+          <button class="icon-btn" id="viewBtn" title="Liste / ızgara (Ctrl+G)" data-icon="viewList"></button>
+          <button class="icon-btn" id="resetBtn" title="Önizlemeyi sıfırla" data-icon="reset"></button>
+        </div>
+      </div>
+
+      <div class="superpanel" id="superPanel" hidden></div>
+      <div class="bulkbar" id="bulkBar" hidden></div>
+      <div class="view-title" id="viewTitle" hidden></div>
+
+      <div class="list" id="list" tabindex="0">
+        <div class="list-spacer" id="listSpacer"></div>
+        <div class="list-empty" id="listEmpty" hidden></div>
+      </div>
+
+      <section class="page" id="detailPage" hidden></section>
+      <section class="page" id="glyphsPage" hidden></section>
+      <section class="page" id="autoPage" hidden></section>
+      <section class="page" id="settingsPage" hidden></section>
+    </main>
+  </div>
+
+  <div class="menu" id="menu" hidden></div>
+  <div class="popover" id="popover" hidden></div>
+  <div class="modal-backdrop" id="modal" hidden></div>
+  <div class="toast" id="toast" hidden></div>
+  <div class="progress" id="progress" hidden><div class="progress-label"></div><div class="progress-bar"><i></i></div></div>
+  <div class="drop-hint" id="dropHint" hidden>Font klasörünü veya dosyalarını bırakın</div>
+  <div class="loading-screen" id="loading"><div class="spinner"></div><div>Kitaplık yükleniyor…</div></div>
+</div>
+<div id="print"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

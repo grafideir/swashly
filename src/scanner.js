@@ -1,0 +1,151 @@
+// Yerel klasörleri tarar ve font meta verisini fontkit ile okur.
+const fs = require('fs');
+const path = require('path');
+const fontkit = require('fontkit');
+
+const EXT = new Set(['.ttf', '.otf', '.ttc', '.otc']);
+
+function categoryFromPanose(p) {
+  if (!p || !p.length) return '';
+  if (p[0] === 3) return 'Handwriting';
+  if (p[0] === 4) return 'Display';
+  if (p[0] === 5) return 'Symbols';
+  if (p[0] === 2) {
+    if (p[3] === 9) return 'Monospace';
+    if (p[1] >= 11 && p[1] <= 13) return 'Sans Serif';
+    if (p[1] >= 2 && p[1] <= 10) return 'Serif';
+  }
+  return '';
+}
+
+function safeName(f, key) {
+  try { return f.getName(key) || ''; } catch { return ''; }
+}
+
+function describeFace(f, file, index, folderId) {
+  const os2 = f['OS/2'] || {};
+  const family = safeName(f, 'preferredFamily') || f.familyName || path.basename(file, path.extname(file));
+  const style = safeName(f, 'preferredSubfamily') || f.subfamilyName || 'Regular';
+  let axes = [];
+  try { axes = Object.keys(f.variationAxes || {}); } catch { /* */ }
+  const ext = path.extname(file).toLowerCase();
+  const isCff = !!(f.directory && f.directory.tables && (f.directory.tables['CFF '] || f.directory.tables.CFF2));
+  const monospace = !!(f.post && f.post.isFixedPitch);
+  return {
+    id: 'l:' + file + '#' + index,
+    source: 'local',
+    folderId,
+    path: file,
+    index,
+    family,
+    style,
+    fullName: f.fullName || family + ' ' + style,
+    psName: f.postscriptName || '',
+    weight: os2.usWeightClass || 400,
+    italic: /italic|oblique/i.test(style) || (f.italicAngle || 0) !== 0,
+    format: ext === '.otf' || ext === '.otc' || isCff ? 'OTF' : 'TTF',
+    collection: ext === '.ttc' || ext === '.otc',
+    variable: axes.length > 0,
+    axes,
+    monospace,
+    category: monospace ? 'Monospace' : categoryFromPanose(os2.panose),
+    designer: safeName(f, 'designer'),
+    glyphs: f.numGlyphs || 0
+  };
+}
+
+function parseFile(file, folderId) {
+  const f = fontkit.openSync(file);
+  if (f.fonts) return f.fonts.map((face, i) => describeFace(face, file, i, folderId));
+  return [describeFace(f, file, 0, folderId)];
+}
+
+async function walk(dir, out) {
+  let entries;
+  try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of entries) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) await walk(p, out);
+    else if (EXT.has(path.extname(e.name).toLowerCase())) out.push(p);
+  }
+}
+
+// cache: { [path]: { m, s, faces } }
+async function scanFolder(folder, cache, onProgress) {
+  const files = [];
+  await walk(folder.path, files);
+  const fonts = [];
+  let i = 0;
+  for (const file of files) {
+    i++;
+    try {
+      const st = await fs.promises.stat(file);
+      const c = cache[file];
+      let faces;
+      if (c && c.m === st.mtimeMs && c.s === st.size) {
+        faces = c.faces.map(x => ({ ...x, folderId: folder.id }));
+      } else {
+        faces = parseFile(file, folder.id);
+        cache[file] = { m: st.mtimeMs, s: st.size, faces };
+      }
+      fonts.push(...faces);
+    } catch (e) { /* bozuk dosya: atla */ }
+    if (i % 25 === 0) {
+      onProgress && onProgress(i, files.length);
+      await new Promise(r => setImmediate(r));
+    }
+  }
+  onProgress && onProgress(files.length, files.length);
+  return fonts;
+}
+
+function openFace(file, index) {
+  const f = fontkit.openSync(file);
+  return f.fonts ? f.fonts[index || 0] : f;
+}
+
+function details(file, index) {
+  const f = openFace(file, index);
+  const names = {};
+  for (const k of ['copyright', 'fontFamily', 'fontSubfamily', 'fullName', 'version', 'postscriptName',
+    'trademark', 'manufacturer', 'designer', 'description', 'vendorURL', 'designerURL', 'license', 'licenseURL',
+    'preferredFamily', 'preferredSubfamily', 'sampleText']) {
+    const v = safeName(f, k);
+    if (v) names[k] = v;
+  }
+  let axes = {};
+  try { axes = f.variationAxes || {}; } catch { /* */ }
+  let features = [];
+  try { features = f.availableFeatures || []; } catch { /* */ }
+  const os2 = f['OS/2'] || {};
+  // fontkit fsType'ı bayrak nesnesi olarak döndürür (sayı değil).
+  const ft = os2.fsType || {};
+  const flag = (name, bit) => typeof ft === 'number' ? !!(ft & bit) : !!ft[name];
+  let embedding = 'Kurulabilir (sınırsız)';
+  if (flag('noEmbedding', 0x0002)) embedding = 'Kısıtlı lisans (gömülemez)';
+  else if (flag('viewOnly', 0x0004)) embedding = 'Önizleme ve yazdırma';
+  else if (flag('editable', 0x0008)) embedding = 'Düzenlenebilir gömme';
+  const extra = [];
+  if (flag('noSubsetting', 0x0100)) extra.push('alt kümeleme yok');
+  if (flag('bitmapOnly', 0x0200)) extra.push('yalnızca bitmap');
+  if (extra.length) embedding += ' · ' + extra.join(', ');
+  return {
+    names,
+    numGlyphs: f.numGlyphs,
+    unitsPerEm: f.unitsPerEm,
+    weight: os2.usWeightClass,
+    axes,
+    features,
+    embedding,
+    characterSet: f.characterSet || []
+  };
+}
+
+function hasChars(file, index, cps) {
+  try {
+    const f = openFace(file, index);
+    return cps.every(cp => f.hasGlyphForCodePoint(cp));
+  } catch { return false; }
+}
+
+module.exports = { scanFolder, details, hasChars, parseFile };

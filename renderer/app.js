@@ -1,0 +1,756 @@
+import { icons, hydrateIcons, setIcon } from './icons.js';
+import { $, $$, esc, toast, progress, openMenu, menuAt, closeMenu, openPopover, closePopover, prompt, confirmDialog, debounce, closeModal } from './ui.js';
+import { S, api, loadSnapshot, onChange, emit, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection,
+  removeFromCollection, renameCollection, deleteCollection, tagsOf, allTags, renameTag, visibleFamilies, countFor, saveSettings,
+  defaultSuper, superActive, save, syncSets } from './state.js';
+import { requestFace, setWanted, onFaceState } from './fontload.js';
+import * as pages from './pages.js';
+
+const DEFAULT_TEXT = 'The quick brown fox jumps over the lazy dog.';
+const PRESETS = [
+  DEFAULT_TEXT,
+  'Pijamalı hasta yağız şoföre çabucak güvendi.',
+  'ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ',
+  'abcçdefgğhıijklmnoöprsştuüvyz',
+  '0123456789 ₺$€£ %&@#?!',
+  'Sphinx of black quartz, judge my vow.',
+  'Hamburgefonstiv'
+];
+
+hydrateIcons();
+
+// ---------- Başlatma ----------
+api.on('progress', p => progress(p));
+api.on('maximized', m => setIcon($('[data-win="max"]'), m ? 'winRestore' : 'winMax'));
+api.on('auto-activated', r => {
+  S.st.active = r.active; S.st.recent = r.recent; syncSets(); emit('active');
+  toast(`${r.file}: ${r.ids.length} font otomatik etkinleştirildi`);
+  pages.logAuto(r.file, r.ids);
+});
+
+async function boot() {
+  const snap = await api.init();
+  loadSnapshot(snap);
+  applySettings();
+  renderSidebar();
+  layoutList(true);
+  $('#loading').hidden = true;
+  if (!snap.fonts.length) toast('Klasör ekleyerek veya Google sağlayıcısını açarak başlayın');
+}
+
+function reload(snap) {
+  if (!snap) return;
+  loadSnapshot(snap);
+  S.selection.clear();
+  renderSidebar();
+  layoutList(true);
+  pages.refresh();
+}
+pages.init({ reload, refreshAll: () => { renderSidebar(); layoutList(true); }, openDetail: key => pages.openDetail(key), showFontsPage });
+
+onChange(what => {
+  renderSidebar();
+  if (what === 'active') refreshDots(); else layoutList(true);
+  pages.onStateChange(what);
+});
+
+// ---------- Ayarlar ----------
+function applySettings() {
+  const st = S.st.settings;
+  document.body.className = document.body.className.replace(/\btheme-\S+/g, '').replace(/\balign-\S+/g, '').trim();
+  document.body.classList.add('theme-' + (st.theme || 'dark'), 'align-' + (st.align || 'left'));
+  document.body.classList.toggle('no-sidebar', st.sidebar === false);
+  $('#sizeSlider').value = st.size;
+  $('#sizeLabel').textContent = st.size + 'px';
+  updateSliderFill();
+  $('#previewText').value = st.previewText || '';
+  setIcon($('#viewBtn'), st.view === 'grid' ? 'viewGrid' : 'viewList');
+  setIcon($('#alignBtn'), { left: 'alignLeft', center: 'alignCenter', right: 'alignRight' }[st.align || 'left']);
+  $('#invertBtn').classList.toggle('on', !!st.invert);
+  $('#list').classList.toggle('inverted', !!st.invert);
+  const list = $('#list');
+  list.style.setProperty('--pcolor', st.color || '');
+  list.style.background = st.bg || '';
+  if (st.invert) list.style.background = '';
+}
+
+function updateSliderFill() {
+  const sl = $('#sizeSlider');
+  sl.style.setProperty('--p', ((sl.value - sl.min) / (sl.max - sl.min) * 100) + '%');
+}
+
+export function previewLang(t) { return /[çğışöüÇĞİŞÖÜ]/.test(t) ? 'tr' : 'en'; }
+
+export function previewText() {
+  return S.st.settings.previewText || DEFAULT_TEXT;
+}
+
+// ---------- Kenar çubuğu ----------
+function sideItem({ view, name, count, dot, title, icon }) {
+  const active = sameView(view, S.view) ? ' active' : '';
+  const ico = icon ? `<span class="si-ico">${icons[icon]}</span>` : '';
+  const dotHtml = dot === undefined ? '' : `<span class="dot ${dot}" data-dot title="Tümünü etkinleştir / devre dışı bırak"></span>`;
+  return `<div class="side-item${active}" data-view='${esc(JSON.stringify(view))}' title="${esc(title || '')}">${ico}<span class="name">${esc(name)}</span><span class="count">${count}</span>${dotHtml}</div>`;
+}
+
+function sameView(a, b) {
+  return a.type === b.type && (a.id || a.tag || '') === (b.id || b.tag || '');
+}
+
+function renderSidebar() {
+  const closed = S.st.settings.sectionsClosed || {};
+  $$('.side-section').forEach(sec => sec.classList.toggle('closed', !!closed[sec.dataset.section]));
+  const lib = [
+    { view: { type: 'all' }, name: 'Tüm fontlar', count: countFor({ type: 'all' }), icon: 'library' },
+    { view: { type: 'recent' }, name: 'Son kullanılanlar', count: countFor({ type: 'recent' }), icon: 'clock' },
+    { view: { type: 'favorites' }, name: 'Favoriler', count: countFor({ type: 'favorites' }), icon: 'star' },
+    { view: { type: 'active' }, name: 'Etkin', count: countFor({ type: 'active' }), icon: 'power' },
+    { view: { type: 'inactive' }, name: 'Etkin değil', count: countFor({ type: 'inactive' }), icon: 'circle' }
+  ];
+  if (S.glyphResult) lib.push({ view: { type: 'glyph' }, name: `Glif “${S.glyphResult.char}” içerenler`, count: countFor({ type: 'glyph' }), icon: 'glyph' });
+  $('#libraryNav').innerHTML = lib.map(sideItem).join('');
+
+  $('#collectionsNav').innerHTML = S.st.collections.map(c => {
+    const ids = c.fonts.filter(id => S.byId.has(id));
+    return sideItem({ view: { type: 'collection', id: c.id }, name: c.name, count: ids.length, dot: stateOf(ids), icon: 'collection' });
+  }).join('');
+
+  const gCount = S.fonts.filter(f => f.source === 'google').length;
+  const gOn = S.st.providers.google !== false;
+  $('#providersNav').innerHTML = sideItem({ view: { type: 'provider', id: 'google' }, name: 'Google Fonts', count: gOn ? gCount : 'kapalı', dot: gOn ? 'on' : '', icon: 'globe', title: 'Google Fonts — anahtarla açıp kapatın' });
+
+  $('#foldersNav').innerHTML = S.st.folders.length ? S.st.folders.map(f => {
+    const ids = S.fonts.filter(x => x.folderId === f.id).map(x => x.id);
+    const name = f.path.split(/[\\/]/).filter(Boolean).pop() || f.path;
+    return sideItem({ view: { type: 'folder', id: f.id }, name, count: ids.length, dot: stateOf(ids), title: f.path, icon: 'folder' });
+  }).join('') : '<div class="side-empty">Henüz klasör yok</div>';
+
+  const tags = allTags();
+  $('#tagsNav').innerHTML = tags.length ? tags.map(([t, n]) => sideItem({ view: { type: 'tag', tag: t }, name: t, count: n, icon: 'hash' })).join('') : '<div class="side-empty">Etiket yok</div>';
+}
+
+$('#sidebar').addEventListener('click', e => {
+  const h = e.target.closest('.side-section h3');
+  if (h) {
+    const sec = h.parentElement.dataset.section;
+    const closed = S.st.settings.sectionsClosed || (S.st.settings.sectionsClosed = {});
+    closed[sec] = !closed[sec];
+    saveSettings();
+    renderSidebar();
+    return;
+  }
+  const item = e.target.closest('.side-item');
+  if (!item) return;
+  const view = JSON.parse(item.dataset.view);
+  if (e.target.closest('[data-dot]')) { dotClick(view); return; }
+  setView(view);
+});
+
+function viewStyles(view) {
+  const saved = S.view;
+  S.view = view;
+  const ids = [];
+  const fams = visibleFamiliesFor(view);
+  S.view = saved;
+  for (const x of fams) for (const s of x.styles) ids.push(s.id);
+  return ids;
+}
+function visibleFamiliesFor(view) {
+  const q = S.query, so = S.superOn;
+  S.query = ''; S.superOn = false;
+  const saved = S.view; S.view = view;
+  const r = visibleFamilies();
+  S.view = saved; S.query = q; S.superOn = so;
+  return r;
+}
+
+async function dotClick(view) {
+  if (view.type === 'provider') {
+    const on = S.st.providers.google === false;
+    $('#loading').hidden = false;
+    reload(await api.toggleProvider('google', on));
+    $('#loading').hidden = true;
+    return;
+  }
+  if (view.type === 'favorites' || view.type === 'inactive' || view.type === 'active') {
+    const ids = viewStyles(view);
+    if (view.type === 'active') return confirmDialog('Tümünü devre dışı bırak', `${ids.length} aktif font devre dışı bırakılsın mı?`, 'Devre dışı bırak').then(ok => ok && setActive(ids, false));
+    if (view.type === 'inactive') return;
+    return setActive(ids, !ids.every(id => S.activeSet.has(id)));
+  }
+  const ids = viewStyles(view);
+  if (!ids.length) return;
+  if (ids.length > 300 && !ids.every(id => S.activeSet.has(id))) {
+    if (!await confirmDialog('Çok sayıda font', `${ids.length} font etkinleştirilecek. Devam edilsin mi?`, 'Etkinleştir')) return;
+  }
+  setActive(ids, !ids.every(id => S.activeSet.has(id)));
+}
+
+function setView(view) {
+  S.view = view;
+  S.selection.clear();
+  showFontsPage();
+  renderSidebar();
+  layoutList(true);
+  $('#list').scrollTop = 0;
+}
+
+$('#sidebar').addEventListener('dblclick', e => {
+  const item = e.target.closest('.side-item');
+  if (!item) return;
+  const view = JSON.parse(item.dataset.view);
+  if (view.type === 'collection') startRename(item, view.id);
+});
+
+function startRename(item, cid) {
+  const c = S.st.collections.find(x => x.id === cid);
+  const nameEl = $('.name', item);
+  const input = document.createElement('input');
+  input.className = 'rename';
+  input.value = c.name;
+  nameEl.replaceWith(input);
+  input.focus(); input.select();
+  const done = ok => { if (ok && input.value.trim()) renameCollection(cid, input.value.trim()); else renderSidebar(); };
+  input.onkeydown = e => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); };
+  input.onblur = () => done(true);
+}
+
+$('#sidebar').addEventListener('contextmenu', e => {
+  const item = e.target.closest('.side-item');
+  if (!item) return;
+  e.preventDefault();
+  const view = JSON.parse(item.dataset.view);
+  const ids = () => viewStyles(view);
+  const famsOf = () => visibleFamiliesFor(view);
+  const common = [
+    { label: 'Tümünü etkinleştir', icon: 'check', action: () => setActive(ids(), true) },
+    { label: 'Tümünü devre dışı bırak', icon: 'x', action: () => setActive(ids(), false) }
+  ];
+  let items = [];
+  if (view.type === 'collection') {
+    const c = S.st.collections.find(x => x.id === view.id);
+    items = [...common, { sep: true },
+      { label: 'Yeniden adlandır', action: () => startRename(item, view.id) },
+      { label: 'Font dosyalarını dışa aktar…', icon: 'download', action: () => api.exportFonts(ids(), c.name).then(r => r && toast(`${r.count} dosya dışa aktarıldı`)) },
+      { label: 'CSS olarak dışa aktar…', icon: 'code', action: () => pages.exportCss(famsOf(), c.name) },
+      { label: 'Yazdır / PDF', icon: 'print', action: () => pages.printSpecimen(famsOf(), c.name) },
+      { sep: true },
+      { label: 'Koleksiyonu sil', action: async () => { if (await confirmDialog('Koleksiyonu sil', `“${c.name}” silinsin mi? Fontlar silinmez.`, 'Sil')) deleteCollection(c.id); } }];
+  } else if (view.type === 'folder') {
+    const folder = S.st.folders.find(f => f.id === view.id);
+    items = [...common, { sep: true },
+      { label: 'Yeniden tara', icon: 'sync', action: async () => reload(await api.rescan()) },
+      { label: 'Klasörü Gezgin’de aç', icon: 'folder', action: () => api.openPath ? api.openPath(folder.path) : api.showInFolder(S.fonts.find(f => f.folderId === folder.id)?.id) },
+      { label: 'Font dosyalarını dışa aktar…', icon: 'download', action: () => api.exportFonts(ids(), folder.path.split(/[\\/]/).pop()) },
+      { sep: true },
+      { label: 'Klasörü kitaplıktan kaldır', action: async () => { if (await confirmDialog('Klasörü kaldır', 'Klasör kitaplıktan kaldırılsın mı? Dosyalar diskte kalır.', 'Kaldır')) reload(await api.removeFolder(folder.id)); } }];
+  } else if (view.type === 'tag') {
+    items = [...common, { sep: true },
+      { label: 'Etiketi yeniden adlandır', action: async () => { const n = await prompt('Etiketi yeniden adlandır', view.tag); if (n) renameTag(view.tag, n); } },
+      { label: 'Etiketi sil', action: () => renameTag(view.tag, '') }];
+  } else if (view.type === 'provider') {
+    items = [{ label: S.st.providers.google === false ? 'Google’ı aç' : 'Google’ı kapat', action: () => dotClick(view) },
+      { label: 'Kataloğu yenile', icon: 'sync', action: async () => { $('#loading').hidden = false; reload(await api.refreshProvider()); $('#loading').hidden = true; } }];
+  } else if (view.type === 'favorites') {
+    items = common;
+  } else items = common;
+  openMenu(items, e.clientX, e.clientY);
+});
+
+// Koleksiyon oluşturma
+$('#newCollection').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.value.trim()) {
+    const ids = [...S.selection].flatMap(k => S.famByKey.get(k)?.styles.map(s => s.id) || []);
+    const c = newCollection(e.target.value.trim(), ids);
+    e.target.value = '';
+    e.target.blur();
+    toast(`“${c.name}” oluşturuldu` + (ids.length ? ` (${ids.length} font)` : ''));
+  }
+  if (e.key === 'Escape') { e.target.value = ''; e.target.blur(); }
+});
+
+// Sürükle-bırak: listeden koleksiyonlara
+$('#sidebar').addEventListener('dragover', e => {
+  const item = e.target.closest('.side-item');
+  if (!item || !e.dataTransfer.types.includes('text/x-grafideir-fonts')) return;
+  const view = JSON.parse(item.dataset.view);
+  if (view.type !== 'collection' && view.type !== 'favorites' && view.type !== 'tag') return;
+  e.preventDefault();
+  $$('.side-item.drop').forEach(x => x.classList.remove('drop'));
+  item.classList.add('drop');
+});
+$('#sidebar').addEventListener('dragleave', e => { e.target.closest?.('.side-item')?.classList.remove('drop'); });
+$('#sidebar').addEventListener('drop', e => {
+  const item = e.target.closest('.side-item');
+  $$('.side-item.drop').forEach(x => x.classList.remove('drop'));
+  if (!item) return;
+  const data = e.dataTransfer.getData('text/x-grafideir-fonts');
+  if (!data) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const keys = JSON.parse(data);
+  const view = JSON.parse(item.dataset.view);
+  const ids = keys.flatMap(k => S.famByKey.get(k)?.styles.map(s => s.id) || []);
+  if (view.type === 'collection') addToCollection(view.id, ids);
+  else if (view.type === 'favorites') { const fav = new Set(S.st.favorites); ids.forEach(i => fav.add(i)); S.st.favorites = [...fav]; syncSets(); save('favorites'); emit('data'); }
+  else if (view.type === 'tag') { for (const k of keys) { const t = tagsOf(k); if (!t.includes(view.tag)) S.st.tags[k] = [...t, view.tag]; } save('tags'); emit('data'); }
+});
+
+$('#addFolderBtn').onclick = async () => reload(await api.addFolder());
+
+// ---------- Araç çubuğu ----------
+$('#viewBtn').onclick = () => { const st = S.st.settings; st.view = st.view === 'grid' ? 'list' : 'grid'; saveSettings(); applySettings(); layoutList(true); };
+$('#invertBtn').onclick = () => { S.st.settings.invert = !S.st.settings.invert; saveSettings(); applySettings(); };
+$('#alignBtn').onclick = () => { const st = S.st.settings; st.align = { left: 'center', center: 'right', right: 'left' }[st.align || 'left']; saveSettings(); applySettings(); };
+$('#sizeSlider').addEventListener('input', e => {
+  S.st.settings.size = +e.target.value;
+  $('#sizeLabel').textContent = e.target.value + 'px';
+  updateSliderFill();
+  saveSettings();
+  layoutList(true);
+  pages.onPreviewChange();
+});
+$('#resetBtn').onclick = () => {
+  Object.assign(S.st.settings, { size: 42, previewText: DEFAULT_TEXT, align: 'left', invert: false, color: '', bg: '' });
+  saveSettings(); applySettings(); layoutList(true); pages.onPreviewChange();
+};
+$('#previewText').addEventListener('input', debounce(e => {
+  S.st.settings.previewText = e.target.value;
+  saveSettings();
+  layoutList(true);
+  pages.onPreviewChange();
+}, 120));
+$('#presetBtn').onclick = e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  openMenu(PRESETS.map(t => ({ label: t.length > 48 ? t.slice(0, 46) + '…' : t, checked: t === previewText(), action: () => {
+    S.st.settings.previewText = t; $('#previewText').value = t; saveSettings(); layoutList(true); pages.onPreviewChange();
+  } })), r.right - 320, r.bottom + 6);
+};
+
+const COLORS = ['', '#ffffff', '#dcdcdc', '#9a9a9a', '#111111', '#ff5c5c', '#ffb340', '#ffe14d', '#3fd06b', '#4cc4ff', '#5b8cff', '#b06bff', '#ff6bd5'];
+const BGS = ['', '#000000', '#161616', '#2a2a2a', '#ffffff', '#f6f1e6', '#1c2541', '#2d1b33', '#12291b'];
+$('#colorBtn').onclick = e => {
+  const st = S.st.settings;
+  const sw = (list, cur, attr) => list.map(c => `<button data-${attr}="${c}" class="${c === (cur || '') ? 'on' : ''}" title="${c || 'Varsayılan'}" style="background:${c || 'linear-gradient(135deg,var(--bg) 45%,#e44 50%,var(--bg) 55%)'}"></button>`).join('');
+  openPopover(e.currentTarget, `
+    <h4>Metin rengi</h4><div class="swatches">${sw(COLORS, st.color, 'c')}</div>
+    <div class="row2">Özel: <input type="color" id="pcCustom" value="${st.color || '#dcdcdc'}"></div>
+    <h4>Arka plan</h4><div class="swatches">${sw(BGS, st.bg, 'b')}</div>
+    <div class="row2">Özel: <input type="color" id="pbCustom" value="${st.bg || '#161616'}"></div>`, pop => {
+    const apply = () => { saveSettings(); applySettings(); layoutList(true); pages.onPreviewChange(); };
+    pop.onclick = ev => {
+      const c = ev.target.closest('[data-c]'), b = ev.target.closest('[data-b]');
+      if (c) { st.color = c.dataset.c; apply(); $$('[data-c]', pop).forEach(x => x.classList.toggle('on', x === c)); }
+      if (b) { st.bg = b.dataset.b; st.invert = false; apply(); $$('[data-b]', pop).forEach(x => x.classList.toggle('on', x === b)); }
+    };
+    $('#pcCustom', pop).oninput = ev => { st.color = ev.target.value; apply(); };
+    $('#pbCustom', pop).oninput = ev => { st.bg = ev.target.value; st.invert = false; apply(); };
+  });
+};
+
+// ---------- Başlık çubuğu ----------
+$$('[data-win]').forEach(b => b.onclick = () => api.win(b.dataset.win));
+$('#railToggle').onclick = () => { S.st.settings.sidebar = S.st.settings.sidebar === false; saveSettings(); applySettings(); layoutList(true); };
+$$('.rail-btn[data-page]').forEach(b => b.onclick = () => {
+  const p = b.dataset.page;
+  if (p === 'fonts') showFontsPage(); else pages.showPage(p);
+  $$('.rail-btn[data-page]').forEach(x => x.classList.toggle('active', x === b));
+});
+function showFontsPage() {
+  pages.hideAll();
+  $$('.rail-btn[data-page]').forEach(x => x.classList.toggle('active', x.dataset.page === 'fonts'));
+}
+
+$('#appMenuBtn').onclick = e => menuAt(e.currentTarget, [
+  { label: 'Font klasörü ekle…', icon: 'folderPlus', key: 'Ctrl+O', action: async () => reload(await api.addFolder()) },
+  { label: 'Klasörleri yeniden tara', icon: 'sync', action: async () => reload(await api.rescan()) },
+  { label: 'Belgedeki fontları etkinleştir…', icon: 'target', action: () => pages.autoFromFile() },
+  { sep: true },
+  { label: 'Tüm aktif fontları devre dışı bırak', icon: 'x', action: () => dotClick({ type: 'active' }) },
+  { label: 'Yeni koleksiyon…', icon: 'collection', action: async () => { const n = await prompt('Yeni koleksiyon adı'); if (n) newCollection(n); } },
+  { sep: true },
+  { label: 'Ayarlar', icon: 'dots', key: 'Ctrl+,', action: () => { pages.showPage('settings'); markRail('settings'); } },
+  { label: 'Kısayollar', icon: 'help', action: () => pages.showHelp() },
+  { label: 'Geliştirici araçları', icon: 'code', key: 'Ctrl+Shift+I', action: () => api.win('devtools') }
+]);
+function markRail(p) { $$('.rail-btn[data-page]').forEach(x => x.classList.toggle('active', x.dataset.page === p)); }
+$('#helpBtn').onclick = () => pages.showHelp();
+
+$('#sortBtn').onclick = e => {
+  const st = S.st.settings;
+  const opt = (v, l) => ({ label: l, checked: st.sort === v, action: () => { st.sort = v; saveSettings(); layoutList(true); } });
+  menuAt(e.currentTarget, [{ header: 'Sıralama' }, opt('az', 'Ada göre (A→Z)'), opt('za', 'Ada göre (Z→A)'), opt('popular', 'Popülerlik (Google)'), opt('newest', 'En yeni eklenen'), opt('styles', 'Stil sayısı'), opt('recent', 'Son kullanılan')]);
+};
+
+const onSearch = debounce(() => { layoutList(true); $('#list').scrollTop = 0; }, 90);
+$('#search').addEventListener('input', e => {
+  S.query = e.target.value;
+  $('#searchClear').hidden = !S.query;
+  showFontsPage();
+  onSearch();
+});
+$('#searchClear').onclick = () => { $('#search').value = ''; S.query = ''; $('#searchClear').hidden = true; layoutList(true); };
+
+// ---------- SuperSearch ----------
+const CATS = ['Sans Serif', 'Serif', 'Display', 'Handwriting', 'Monospace'];
+const CAT_TR = { 'Sans Serif': 'Sans Serif', Serif: 'Serif', Display: 'Dekoratif', Handwriting: 'El yazısı', Monospace: 'Eşaralıklı' };
+const SUBSETS = ['latin-ext', 'cyrillic', 'cyrillic-ext', 'greek', 'arabic', 'hebrew', 'vietnamese', 'devanagari', 'thai', 'japanese', 'korean', 'chinese-simplified'];
+$('#superBtn').onclick = () => {
+  S.superOn = !S.superOn;
+  $('#superBtn').classList.toggle('on', S.superOn);
+  renderSuper();
+  layoutList(true);
+};
+function renderSuper() {
+  const p = $('#superPanel');
+  p.hidden = !S.superOn;
+  if (!S.superOn) return;
+  const sf = S.sf;
+  p.innerHTML = `
+    <div class="sp-field"><label>Kategori</label><div class="chips">${CATS.map(c => `<button class="chip ${sf.cats.has(c) ? 'on' : ''}" data-cat="${c}">${CAT_TR[c]}</button>`).join('')}</div></div>
+    <div class="sp-field"><label>Kalınlık (Google)</label><div class="range-pair"><span>${sf.thick[0]}</span><input type="range" min="1" max="10" value="${sf.thick[0]}" data-r="thick0"><input type="range" min="1" max="10" value="${sf.thick[1]}" data-r="thick1"><span>${sf.thick[1]}</span></div></div>
+    <div class="sp-field"><label>Genişlik (Google)</label><div class="range-pair"><span>${sf.width[0]}</span><input type="range" min="1" max="10" value="${sf.width[0]}" data-r="width0"><input type="range" min="1" max="10" value="${sf.width[1]}" data-r="width1"><span>${sf.width[1]}</span></div></div>
+    <div class="sp-field"><label>Özellikler</label>
+      <label class="check"><input type="checkbox" data-k="variable" ${sf.variable ? 'checked' : ''}>Değişken fontlar</label>
+      <label class="check"><input type="checkbox" data-k="italic" ${sf.italic ? 'checked' : ''}>İtalik stili olanlar</label>
+      <label class="check"><input type="checkbox" data-k="mono" ${sf.mono ? 'checked' : ''}>Eşaralıklı</label></div>
+    <div class="sp-field"><label>Kaynak</label><select data-s="source"><option value="all">Tümü</option><option value="google" ${sf.source === 'google' ? 'selected' : ''}>Google</option><option value="local" ${sf.source === 'local' ? 'selected' : ''}>Yerel klasörler</option></select>
+      <label style="margin-top:10px">Alfabe / dil desteği</label><select data-s="subset"><option value="">Hepsi</option>${SUBSETS.map(s => `<option ${sf.subset === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+    <div class="sp-field"><label>En az stil sayısı</label><input type="number" min="1" max="30" value="${sf.minStyles}" data-s="minStyles">
+      <label style="margin-top:10px">Tasarımcı</label><input type="text" value="${esc(sf.designer)}" data-s="designer" placeholder="ör. Christian Robertson"></div>
+    <div class="sp-actions"><button class="btn ghost" id="spReset">Filtreleri sıfırla</button><span style="color:var(--muted);font-size:12px" id="spCount"></span></div>`;
+  updateSuperCount();
+}
+function updateSuperCount() { const c = $('#spCount'); if (c) c.textContent = superActive() ? `${lastFams.length} aile eşleşti` : ''; }
+$('#superPanel').addEventListener('click', e => {
+  const c = e.target.closest('[data-cat]');
+  if (c) { const s = S.sf.cats; s.has(c.dataset.cat) ? s.delete(c.dataset.cat) : s.add(c.dataset.cat); c.classList.toggle('on'); layoutList(true); updateSuperCount(); }
+  if (e.target.id === 'spReset') { S.sf = defaultSuper(); renderSuper(); layoutList(true); }
+});
+$('#superPanel').addEventListener('input', e => {
+  const t = e.target, sf = S.sf;
+  if (t.dataset.r) {
+    const [k, i] = [t.dataset.r.slice(0, -1), +t.dataset.r.slice(-1)];
+    sf[k][i] = +t.value;
+    if (sf[k][0] > sf[k][1]) { if (i === 0) sf[k][1] = sf[k][0]; else sf[k][0] = sf[k][1]; }
+    const spans = t.parentElement.querySelectorAll('span');
+    spans[0].textContent = sf[k][0]; spans[1].textContent = sf[k][1];
+  }
+  if (t.dataset.k) sf[t.dataset.k] = t.checked;
+  if (t.dataset.s) sf[t.dataset.s] = t.dataset.s === 'minStyles' ? Math.max(1, +t.value || 1) : t.value;
+  layoutList(true);
+  updateSuperCount();
+});
+
+// ---------- Sanal liste ----------
+const list = $('#list');
+const spacer = $('#listSpacer');
+let lastFams = [];
+let geo = { rowH: 100, cols: 1, cardW: 0, cardH: 0, gap: 14, pad: 20 };
+const rendered = new Map();   // key -> element
+let renderVersion = 0;
+
+export function layoutList(rebuild) {
+  if (!S.st) return;
+  lastFams = visibleFamilies();
+  const st = S.st.settings;
+  const size = st.size;
+  const width = list.clientWidth;
+  if (st.view === 'grid') {
+    const target = Math.max(230, Math.min(620, size * 6.2));
+    const inner = width - geo.pad * 2;
+    const cols = Math.max(1, Math.floor((inner + geo.gap) / (target + geo.gap)));
+    const cardW = (inner - (cols - 1) * geo.gap) / cols;
+    const lines = Math.max(1, Math.min(4, Math.round(140 / (size * 1.25)) + 1));
+    const cardH = Math.round(54 + lines * size * 1.25);
+    geo = { ...geo, cols, cardW, cardH, rowH: cardH + geo.gap, lines };
+  } else {
+    geo = { ...geo, cols: 1, rowH: Math.round(size * 1.3 + 44) };
+  }
+  const rows = Math.ceil(lastFams.length / geo.cols);
+  spacer.style.height = (rows * geo.rowH + 10) + 'px';
+  if (rebuild) { renderVersion++; }
+  renderList();
+  renderBulk();
+  renderViewTitle();
+  const empty = $('#listEmpty');
+  empty.hidden = lastFams.length > 0;
+  if (!lastFams.length) {
+    empty.innerHTML = emptyMessage();
+    const b = $('button', empty);
+    if (b) b.onclick = async () => reload(await api.addFolder());
+  }
+}
+
+function emptyMessage() {
+  if (S.query || superActive()) return 'Eşleşen font bulunamadı.';
+  switch (S.view.type) {
+    case 'favorites': return 'Henüz favori yok.<br>Bir fontun üzerindeki ☆ simgesine tıklayın.';
+    case 'active': return 'Aktif font yok.<br>Bir fontun solundaki daireye tıklayarak etkinleştirin.';
+    case 'recent': return 'Son kullanılan font yok.';
+    case 'collection': return 'Bu koleksiyon boş.<br>Fontları buraya sürükleyin veya sağ tıklayıp “Koleksiyona ekle”yi seçin.';
+    case 'folder': return 'Bu klasörde font bulunamadı.';
+    default: return S.fonts.length ? 'Gösterilecek font yok.' : 'Kitaplığınız boş.<br><button>Font klasörü ekle</button>';
+  }
+}
+
+function renderViewTitle() {
+  const el = $('#viewTitle');
+  if (S.view.type === 'glyph' && S.glyphResult) {
+    el.hidden = false;
+    el.innerHTML = `<b>“${esc(S.glyphResult.char)}” glifini içeren fontlar</b><span>${lastFams.length} aile</span><button id="clearGlyph">Temizle</button>`;
+    $('#clearGlyph').onclick = () => { S.glyphResult = null; setView({ type: 'all' }); };
+  } else el.hidden = true;
+}
+
+function renderList() {
+  const top = list.scrollTop;
+  const h = list.clientHeight;
+  const firstRow = Math.max(0, Math.floor(top / geo.rowH) - 2);
+  const lastRow = Math.ceil((top + h) / geo.rowH) + 2;
+  const start = firstRow * geo.cols;
+  const end = Math.min(lastFams.length, (lastRow + 1) * geo.cols);
+  const need = new Set();
+  const wantedIds = [];
+  const text = previewText();
+  const st = S.st.settings;
+  for (let i = start; i < end; i++) {
+    const item = lastFams[i];
+    const key = item.fam.key;
+    need.add(key);
+    let el = rendered.get(key);
+    if (!el || el._v !== renderVersion) {
+      const nel = buildItem(item, text, st);
+      if (el) el.replaceWith(nel); else spacer.appendChild(nel);
+      el = nel;
+      el._v = renderVersion;
+      rendered.set(key, el);
+    }
+    el._item = item;
+    const row = Math.floor(i / geo.cols), col = i % geo.cols;
+    if (st.view === 'grid') {
+      el.style.top = (row * geo.rowH + 4) + 'px';
+      el.style.left = (geo.pad + col * (geo.cardW + geo.gap)) + 'px';
+    } else el.style.top = (row * geo.rowH) + 'px';
+    wantedIds.push(item.fam.rep.id);
+  }
+  for (const [k, el] of rendered) if (!need.has(k)) { el.remove(); rendered.delete(k); }
+  setWanted(wantedIds);
+  // Önceden kuyruktan düşen (görünmez olan) yüzleri yeniden iste.
+  for (let i = start; i < end; i++) requestFace(lastFams[i].fam.rep);
+}
+
+function buildItem(item, text, st) {
+  const { fam, styles } = item;
+  const grid = st.view === 'grid';
+  const el = document.createElement('div');
+  el.className = (grid ? 'card' : 'row') + (S.selection.has(fam.key) ? ' selected' : '');
+  el.dataset.key = fam.key;
+  el.draggable = true;
+  if (grid) { el.style.width = geo.cardW + 'px'; el.style.height = geo.cardH + 'px'; }
+  else el.style.height = geo.rowH + 'px';
+  const face = requestFace(fam.rep);
+  const ids = styles.map(s => s.id);
+  const dot = stateOf(ids);
+  const fav = ids.every(id => S.favSet.has(id));
+  const tags = tagsOf(fam.key);
+  const color = st.invert ? '' : (st.color ? `color:${st.color};` : '');
+  const clamp = grid ? `-webkit-line-clamp:${geo.lines};` : '';
+  const pending = face.status === 'ready' ? '' : face.status === 'failed' ? ' failed' : ' pending';
+  const src = fam.source === 'google' ? 'Google' : 'Yerel';
+  el.innerHTML = `<div class="row-main"><div class="meta"><span class="fam" data-act="open">${esc(fam.family)}</span><span class="badge">${esc(fam.format)}</span><span class="cnt">${styles.length} stil</span><span class="src">${src}</span>${fav ? `<span class="star">${icons.starFill}</span>` : ''}${tags.slice(0, 3).map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}</div>
+    <div class="preview${pending}" lang="${previewLang(text)}" data-alias="${face.alias}" style="font-family:'${face.alias}',sans-serif;font-size:${st.size}px;${color}${clamp}">${esc(text)}</div></div>
+    <div class="row-side"><span class="acts">
+    <button data-act="fav" title="Favori">${icons[fav ? 'starFill' : 'star']}</button>
+    <button data-act="collect" title="Koleksiyona ekle">${icons.collection}</button>
+    <button data-act="open" title="Ayrıntılar ve glifler">${icons.info}</button>
+    <button data-act="more" title="Diğer">${icons.more}</button></span>
+    <span class="dot ${dot}" data-act="toggle" title="Etkinleştir / devre dışı bırak"></span></div>`;
+  return el;
+}
+
+onFaceState((alias, status) => {
+  $$(`.preview[data-alias="${alias}"]`).forEach(el => { el.classList.remove('pending'); if (status === 'failed') el.classList.add('failed'); });
+});
+
+function refreshDots() {
+  for (const el of rendered.values()) {
+    const item = el._item;
+    if (!item) continue;
+    const d = $('.dot', el);
+    d.className = 'dot ' + stateOf(item.styles.map(s => s.id));
+  }
+}
+
+let raf = 0;
+list.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderList(); }); });
+new ResizeObserver(debounce(() => layoutList(true), 60)).observe(list);
+
+function itemFromEvent(e) {
+  const el = e.target.closest('.row, .card');
+  return el ? { el, key: el.dataset.key, item: el._item } : null;
+}
+
+function targetFamilies(key) {
+  const keys = S.selection.has(key) && S.selection.size > 1 ? [...S.selection] : [key];
+  return keys.map(k => lastFams.find(x => x.fam.key === k) || { fam: S.famByKey.get(k), styles: S.famByKey.get(k)?.styles || [] }).filter(x => x.fam);
+}
+
+list.addEventListener('click', e => {
+  const hit = itemFromEvent(e);
+  if (!hit) return;
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  const { key, item } = hit;
+  if (act === 'toggle') { toggleStyles(item.styles); return; }
+  if (act === 'fav') { toggleFavorite(item.styles); return; }
+  if (act === 'collect') { collectMenu(targetFamilies(key), e.clientX, e.clientY); return; }
+  if (act === 'more') { itemMenu(key, e.clientX, e.clientY); return; }
+  if (e.ctrlKey || e.metaKey) { S.selection.has(key) ? S.selection.delete(key) : S.selection.add(key); S.lastClicked = key; updateSelection(); return; }
+  if (e.shiftKey && S.lastClicked) {
+    const a = lastFams.findIndex(x => x.fam.key === S.lastClicked), b = lastFams.findIndex(x => x.fam.key === key);
+    if (a >= 0 && b >= 0) { for (let i = Math.min(a, b); i <= Math.max(a, b); i++) S.selection.add(lastFams[i].fam.key); updateSelection(); return; }
+  }
+  if (S.selection.size) { S.selection.clear(); updateSelection(); }
+  S.lastClicked = key;
+  pages.openDetail(key, item.styles);
+});
+
+list.addEventListener('contextmenu', e => {
+  const hit = itemFromEvent(e);
+  if (!hit) return;
+  e.preventDefault();
+  itemMenu(hit.key, e.clientX, e.clientY);
+});
+
+list.addEventListener('dragstart', e => {
+  const hit = itemFromEvent(e);
+  if (!hit) return;
+  const keys = S.selection.has(hit.key) ? [...S.selection] : [hit.key];
+  e.dataTransfer.setData('text/x-grafideir-fonts', JSON.stringify(keys));
+  e.dataTransfer.effectAllowed = 'copy';
+});
+
+function updateSelection() {
+  for (const el of rendered.values()) el.classList.toggle('selected', S.selection.has(el.dataset.key));
+  renderBulk();
+}
+
+function collectMenu(fams, x, y) {
+  const ids = fams.flatMap(f => f.styles.map(s => s.id));
+  const inView = S.view.type === 'collection' ? S.view.id : null;
+  openMenu([
+    { header: 'Koleksiyona ekle' },
+    ...S.st.collections.map(c => ({ label: c.name, icon: 'collection', action: () => addToCollection(c.id, ids) })),
+    { sep: true },
+    { label: 'Yeni koleksiyon…', icon: 'plusCircle', action: async () => { const n = await prompt('Yeni koleksiyon adı'); if (n) { newCollection(n, ids); toast(`“${n}” oluşturuldu`); } } },
+    inView ? { label: 'Bu koleksiyondan çıkar', icon: 'x', action: () => removeFromCollection(inView, ids) } : null
+  ], x, y);
+}
+
+export function itemMenu(key, x, y) {
+  const fams = targetFamilies(key);
+  const styles = fams.flatMap(f => f.styles);
+  const ids = styles.map(s => s.id);
+  const many = fams.length > 1;
+  const allOn = ids.every(id => S.activeSet.has(id));
+  const fav = ids.every(id => S.favSet.has(id));
+  const fam = fams[0].fam;
+  const inCollection = S.view.type === 'collection' ? S.view.id : null;
+  openMenu([
+    many ? { header: `${fams.length} aile seçili` } : null,
+    { label: allOn ? 'Devre dışı bırak' : 'Etkinleştir', icon: allOn ? 'x' : 'check', action: () => setActive(ids, !allOn) },
+    { label: fav ? 'Favorilerden çıkar' : 'Favorilere ekle', icon: fav ? 'starFill' : 'star', action: () => toggleFavorite(styles) },
+    { label: 'Koleksiyona ekle', icon: 'collection', submenu: [
+      ...S.st.collections.map(c => ({ label: c.name, action: () => addToCollection(c.id, ids) })),
+      ...(S.st.collections.length ? [{ sep: true }] : []),
+      { label: 'Yeni koleksiyon…', action: async () => { const n = await prompt('Yeni koleksiyon adı'); if (n) newCollection(n, ids); } }
+    ] },
+    inCollection ? { label: 'Koleksiyondan çıkar', icon: 'x', action: () => removeFromCollection(inCollection, ids) } : null,
+    { label: 'Etiket ekle…', icon: 'tag', action: async () => {
+      const t = await prompt('Etiket(ler) — virgülle ayırın');
+      if (t) { for (const f of fams) { S.st.tags[f.fam.key] = [...new Set([...tagsOf(f.fam.key), ...t.split(',').map(x => x.trim()).filter(Boolean)])]; } save('tags'); emit('data'); }
+    } },
+    { sep: true },
+    !many ? { label: 'Ayrıntılar ve glifler', icon: 'info', action: () => pages.openDetail(key, fams[0].styles) } : null,
+    { label: 'CSS’i kopyala', icon: 'code', action: () => pages.copyCss(fams) },
+    { label: 'Dosyaları dışa aktar…', icon: 'download', action: () => api.exportFonts(ids, many ? 'GrafideirFontLibrary' : fam.family).then(r => r && toast(`${r.count} dosya dışa aktarıldı`)) },
+    { label: 'Yazdır / PDF', icon: 'print', action: () => pages.printSpecimen(fams, many ? 'Seçim' : fam.family) },
+    !many ? { label: fam.source === 'google' ? 'Google Fonts’ta aç / dosyayı göster' : 'Dosyayı Gezgin’de göster', icon: 'folder', action: () => api.showInFolder(fams[0].styles[0].id) } : null
+  ], x, y);
+}
+
+function renderBulk() {
+  const bar = $('#bulkBar');
+  const n = S.selection.size;
+  bar.hidden = n === 0;
+  if (!n) return;
+  bar.innerHTML = `<b>${n} aile seçildi</b>
+    <button class="btn" data-b="on">${icons.check}Etkinleştir</button>
+    <button class="btn" data-b="off">${icons.x}Devre dışı</button>
+    <button class="btn" data-b="fav">${icons.star}Favori</button>
+    <button class="btn" data-b="col">${icons.collection}Koleksiyona ekle</button>
+    <button class="btn" data-b="more">${icons.more}</button>
+    <button class="btn ghost" data-b="clear">Seçimi temizle</button>`;
+}
+$('#bulkBar').addEventListener('click', e => {
+  const b = e.target.closest('[data-b]')?.dataset.b;
+  if (!b) return;
+  const fams = [...S.selection].map(k => lastFams.find(x => x.fam.key === k) || { fam: S.famByKey.get(k), styles: S.famByKey.get(k).styles });
+  const styles = fams.flatMap(f => f.styles);
+  const ids = styles.map(s => s.id);
+  if (b === 'on') setActive(ids, true);
+  if (b === 'off') setActive(ids, false);
+  if (b === 'fav') toggleFavorite(styles);
+  if (b === 'col') collectMenu(fams, e.clientX, e.clientY);
+  if (b === 'more') itemMenu([...S.selection][0], e.clientX, e.clientY);
+  if (b === 'clear') { S.selection.clear(); updateSelection(); }
+});
+
+// ---------- Klavye ----------
+document.addEventListener('keydown', e => {
+  const inInput = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+  if (e.key === 'Escape') {
+    closeMenu(); closePopover(); closeModal();
+    if (pages.isOpen()) { showFontsPage(); return; }
+    if (S.selection.size) { S.selection.clear(); updateSelection(); }
+    return;
+  }
+  if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#search').focus(); $('#search').select(); }
+  if (e.ctrlKey && e.key.toLowerCase() === 'o') { e.preventDefault(); api.addFolder().then(reload); }
+  if (e.ctrlKey && e.key === ',') { e.preventDefault(); pages.showPage('settings'); markRail('settings'); }
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'i') api.win('devtools');
+  if (e.ctrlKey && e.key.toLowerCase() === 'g') { e.preventDefault(); const st = S.st.settings; st.view = st.view === 'grid' ? 'list' : 'grid'; saveSettings(); applySettings(); layoutList(true); }
+  if (e.ctrlKey && e.key.toLowerCase() === 't') { e.preventDefault(); $('#previewText').focus(); $('#previewText').select(); }
+  if (e.ctrlKey && e.key.toLowerCase() === 'b') { e.preventDefault(); $('#railToggle').click(); }
+  if (inInput) return;
+  if (e.ctrlKey && e.key.toLowerCase() === 'a' && !pages.isOpen()) { e.preventDefault(); lastFams.forEach(x => S.selection.add(x.fam.key)); updateSelection(); }
+  if ((e.key === '+' || e.key === '=') && !e.ctrlKey) { bumpSize(4); }
+  if (e.key === '-' && !e.ctrlKey) { bumpSize(-4); }
+});
+function bumpSize(d) {
+  const sl = $('#sizeSlider');
+  sl.value = Math.max(8, Math.min(200, +sl.value + d));
+  sl.dispatchEvent(new Event('input'));
+}
+
+// ---------- Dosya bırakma ----------
+let dragDepth = 0;
+window.addEventListener('dragenter', e => { if (e.dataTransfer.types.includes('Files')) { dragDepth++; $('#dropHint').hidden = false; } });
+window.addEventListener('dragleave', e => { if (e.dataTransfer.types.includes('Files') && --dragDepth <= 0) { dragDepth = 0; $('#dropHint').hidden = true; } });
+window.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+window.addEventListener('drop', async e => {
+  if (!e.dataTransfer.files.length) return;
+  e.preventDefault();
+  dragDepth = 0;
+  $('#dropHint').hidden = true;
+  const paths = [...e.dataTransfer.files].map(f => api.pathForFile ? api.pathForFile(f) : f.path).filter(Boolean);
+  if (!paths.length) return;
+  if (pages.current() === 'auto') { pages.autoFromPaths(paths); return; }
+  reload(await api.addFolder(paths));
+  toast('Kitaplığa eklendi');
+});
+
+boot().catch(err => {
+  console.error(err);
+  $('#loading').innerHTML = `<div style="max-width:520px;text-align:center">Yükleme hatası:<br><code>${esc(err.message)}</code></div>`;
+});
