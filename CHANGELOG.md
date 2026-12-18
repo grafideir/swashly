@@ -5,6 +5,18 @@ oluşturulur; dosya boyutu ve SHA-256 değeri derleme sırasında eklenir. Yeni 
 buraya bir bölüm ekleyin, `package.json` içindeki sürümü güncelleyin, sonra etiketi gönderin
 (ayrıntılar README'nin "Sürüm yayınlama" bölümünde).
 
+## [1.1.1] – Güncelleme iyileştirmeleri
+
+Bu sürüm, 1.1.0'ı kuranlara uygulama içinden gelen ilk güncellemedir.
+
+### Düzeltmeler ve iyileştirmeler
+- Güncellemeden sonraki ilk açılışta hangi sürüme geçildiği bir kez bildiriliyor (ör. "1.1.0 → 1.1.1 sürümüne güncellendi").
+- Güncelleme kartı açıkken sayfanın alt kısmı (ör. Ayarlar'daki "Şimdi denetle" düğmesi) artık kartın arkasında kalmıyor.
+
+### English
+- After an update, the first launch tells you once which version you moved to.
+- While the update notice is open, the bottom of the page (such as the "Şimdi denetle" button in Settings) is no longer hidden behind it.
+
 ## [1.1.0] – Kurulum dosyası ve otomatik güncelleme
 
 > **1.0.1 kullanıcıları:** Eski sürümde güncelleyici olmadığı için 1.1.0'ı bir kez elle kurun: `GrafideirFontLibrary-1.1.0-setup.exe` dosyasını indirip çalıştırın. Ayarlarınız ve kitaplığınız (`%APPDATA%\GrafideirFontLibrary`) olduğu gibi kullanılır. Taşınabilir exe'yi kullandıysanız artık silebilirsiniz. Bundan sonraki sürümler uygulama içinden gelir.

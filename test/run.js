@@ -52,7 +52,8 @@ function stepSource(step, vars) {
 function writeLibrary(ctx, lib) {
   fs.mkdirSync(ctx.userData, { recursive: true });
   // Google Fonts testlerde varsayılan olarak kapalı: ağ gerektirmesin.
-  const data = { providers: { google: false }, ...lib, settings: { autoActivate: false, ...(lib.settings || {}) } };
+  // lastVersion: testler "sürüme güncellendi" bildirimini görmesin (o, kendi testinde denenir).
+  const data = { providers: { google: false }, ...lib, settings: { autoActivate: false, lastVersion: require('../package.json').version, ...(lib.settings || {}) } };
   fs.writeFileSync(path.join(ctx.userData, 'library.json'), JSON.stringify(data));
 }
 

@@ -47,7 +47,7 @@ const DEFAULTS = {
   settings: {
     theme: 'dark', previewText: 'The quick brown fox jumps over the lazy dog.', size: 42,
     view: 'list', align: 'left', invert: false, color: '', bg: '', sort: 'az',
-    sidebar: true, syncFolder: '', watchFolder: '', autoActivate: true, checkUpdates: true, sectionsClosed: {}
+    sidebar: true, syncFolder: '', watchFolder: '', autoActivate: true, checkUpdates: true, lastVersion: '', sectionsClosed: {}
   }
 };
 const store = new Store(path.join(userDir, 'library.json'), DEFAULTS, {
@@ -201,6 +201,20 @@ async function addFolder(p) {
 }
 
 // ---------- Güncellemeler ----------
+// Güncellemeden sonraki ilk açılışta bir kez "x.y.z sürümüne güncellendi" denir. İlk kurulumda
+// (kitaplık dosyası yokken) bir şey söylenmez. lastVersion'ı olmayan eski kitaplıklar (1.1.0
+// ve öncesi) güncellenmiş sayılır.
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+let updatedNotice = null;
+{
+  const current = app.getVersion();
+  const last = store.get('settings').lastVersion;
+  if (last !== current) {
+    if (store.existed && (!last || newer(current, last))) updatedNotice = `GrafideirFontLibrary ${last ? last + ' → ' : ''}${current} sürümüne güncellendi`;
+    store.set('settings', { ...store.get('settings'), lastVersion: current });
+  }
+}
+
 // Kurulu sürüm GitHub'daki son yayımlanmış sürümü denetler, onayla indirir ve yeniden
 // başlatınca kurar. İndirilen dosya latest.yml'deki SHA-512 ile doğrulanır. Taslak ve
 // ön sürümler dikkate alınmaz. Taşınabilir sürüm kendini güncelleyemez: yalnızca haber verir.
@@ -280,7 +294,7 @@ function snapshot() {
     downloaded: googleFonts.filter(f => google.isDownloaded(f.family, f.variant)).map(f => f.id),
     version: app.getVersion(),
     update: { ...updateState, supported: updatesSupported(), portable: PORTABLE },
-    notice: store.recovered ? `Ayar dosyası bozuk olduğu için sıfırlandı. Eski dosya yedeklendi: ${path.basename(store.recovered)}` : null
+    notice: store.recovered ? `Ayar dosyası bozuk olduğu için sıfırlandı. Eski dosya yedeklendi: ${path.basename(store.recovered)}` : updatedNotice
   };
 }
 
@@ -492,7 +506,9 @@ function registerIpc() {
     setupWatcher();
     restoreActive().catch(e => logError('restore', e));
     if (!updateTimer) scheduleUpdateChecks();
-    return snapshot();
+    const snap = snapshot();
+    updatedNotice = null; // yalnızca ilk açılışta gösterilir
+    return snap;
   });
 
   handle('provider:toggle', async (_e, name, on) => {

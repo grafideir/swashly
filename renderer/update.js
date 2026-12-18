@@ -26,6 +26,7 @@ function render() {
   const u = S.update || {};
   const show = ['available', 'downloading', 'downloaded'].includes(u.state) && u.version !== dismissed;
   el.hidden = !show;
+  document.body.classList.toggle('has-update-card', show); // sayfanın altı kartın arkasında kalmasın
   if (!show) { el.innerHTML = ''; return; }
   const v = esc(u.version || '');
   if (u.state === 'available') {

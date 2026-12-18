@@ -230,4 +230,59 @@ module.exports = [
       t.ok(b.shown && ctx.requests.length > 0, `ayar açılınca denetim başladı (${ctx.requests.length} istek)`);
     }
   }
+,
+  {
+    name: 'güncelleme: yeni sürümle ilk açılışta "güncellendi" denir, bir kez',
+    timeout: 60,
+    prepare(ctx) { ctx.writeLibrary({ settings: { lastVersion: '1.0.0' } }); },
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          const toast = await h.until(() => h.shown('#toast'), 5000);
+          const again = await window.api.init();
+          return { toast: toast || '', again: again.notice, saved: again.state.settings.lastVersion };
+        }
+      }
+    ],
+    check(r, t) {
+      const a = t.step(r, 0, 'güncellendi');
+      t.ok(a.toast.includes('1.0.0 → ' + CURRENT) && /güncellendi/.test(a.toast), `bildirim gösterildi (${a.toast})`);
+      t.equal(a.again, null, 'ikinci kez gösterilmiyor');
+      t.equal(a.saved, CURRENT, 'yeni sürüm kaydedildi');
+    }
+  },
+  {
+    // 1.1.0 ve öncesinin kitaplığında lastVersion yok: bunlar da güncellenmiş sayılır.
+    name: 'güncelleme: eski kitaplıkta (sürüm kaydı yok) da bildirilir',
+    timeout: 60,
+    prepare(ctx) {
+      ctx.writeLibrary({});
+      const f = path.join(ctx.userData, 'library.json');
+      const lib = JSON.parse(fs.readFileSync(f, 'utf8'));
+      delete lib.settings.lastVersion;
+      fs.writeFileSync(f, JSON.stringify(lib));
+    },
+    steps: [
+      { js: async (v, h) => { await h.booted(); return { toast: (await h.until(() => h.shown('#toast'), 5000)) || '' }; } }
+    ],
+    check(r, t, ctx) {
+      const a = t.step(r, 0, 'eski kitaplık');
+      t.ok(a.toast.includes(CURRENT + ' sürümüne güncellendi') && !a.toast.includes('→'), `bildirim gösterildi (${a.toast})`);
+      const saved = JSON.parse(fs.readFileSync(path.join(ctx.userData, 'library.json'), 'utf8')).settings.lastVersion;
+      t.equal(saved, CURRENT, 'sürüm diske yazıldı');
+    }
+  },
+  {
+    name: 'güncelleme: sürüm değişmediyse bildirim yok',
+    timeout: 60,
+    steps: [
+      { js: async (v, h) => { await h.booted(); await h.sleep(800); return { toast: h.shown('#toast'), notice: (await window.api.init()).notice }; } }
+    ],
+    check(r, t) {
+      const a = t.step(r, 0, 'aynı sürüm');
+      t.ok(!/güncellendi/.test(a.toast), `bildirim yok (${a.toast})`);
+      t.equal(a.notice, null, 'snapshot bildirimi boş');
+    }
+  }
 ];

@@ -102,6 +102,7 @@ function settings(v, defaults) {
     watchFolder: typeof s.watchFolder === 'string' && (!s.watchFolder || path.isAbsolute(s.watchFolder)) ? s.watchFolder : d.watchFolder,
     autoActivate: pick('autoActivate', isBool),
     checkUpdates: pick('checkUpdates', isBool),
+    lastVersion: typeof s.lastVersion === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(s.lastVersion) ? s.lastVersion : d.lastVersion,
     sectionsClosed: closed
   };
 }

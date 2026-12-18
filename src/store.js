@@ -16,7 +16,8 @@ class Store {
     this.timer = null;
     this.failed = false;
     let raw = {};
-    if (fs.existsSync(file)) {
+    this.existed = fs.existsSync(file); // ilk açılış mı, yoksa var olan bir kitaplık mı
+    if (this.existed) {
       try {
         raw = JSON.parse(fs.readFileSync(file, 'utf8'));
       } catch (e) {
