@@ -47,6 +47,30 @@ Ayarlar ve kitaplık bilgisi `%APPDATA%\GrafideirFontLibrary` klasöründe tutul
 - Bir güvenlik açığı bulursanız lütfen herkese açık issue yerine GitHub'daki "Report a vulnerability" (Security) sekmesini kullanın.
 - *The renderer is sandboxed and only the app's own page may call the main process. All on-disk and synced data is validated. Fonts you activate are parsed by Windows itself, so only activate fonts you trust. Treat a shared sync folder as a trust boundary. Please report vulnerabilities privately via GitHub's Security tab.*
 
+## Testler / Tests
+
+Testler uygulamayı gerçekten açar, geçici bir profille adımları çalıştırır ve sonuçları denetler. Yalnızca Windows'ta çalışır. Test fontları Windows'un Arial'ından türetilir; repoda font dosyası yoktur.
+
+```
+npm test                 # temel paket: işlevler, güvenlik, kötü niyetli fontlar, senkron, çökme (~40 sn)
+npm run test:stress      # yoğun kullanım: toplu etkinleştirme, eşzamanlı istekler, 300 MB belge, arayüz (~3 dk)
+npm run test:packaged    # hepsi, paketlenmiş uygulamaya karşı (önce npm run dist)
+node test/run.js crash   # adında "crash"/"çökme" geçen testler; --verbose ile ayrıntılı çıktı, --keep ile geçici klasör kalır
+```
+
+| Dosya | Neyi denetler |
+|---|---|
+| `smoke.test.js` | Açılış, tarama, etkinleştirme, Bilgi sekmesi, kopyalama, CSS |
+| `security.test.js` | Dosya çalıştırma (RCE), `fontfile://` protokolünden dosya sızması, ayar dayatma, dış siteye gezinme, geçersiz IPC |
+| `hostile-fonts.test.js` | XSS içeren adlar, yön değiştirme karakterleri, bozuk/rastgele/boş dosyalar, TTC bombası |
+| `sync.test.js` | Kötü niyetli senkron dosyası, prototip kirletme, çoğalan koleksiyonlar |
+| `crash.test.js` | Bozuk, yanlış biçimli, salt okunur ayar ve önbellek dosyalarıyla açılış (8 durum) |
+| `stress.test.js` | 120 font toplu etkinleştirme, 40 eşzamanlı istek, 300 MB belge, arama/kaydırma/glif araması |
+
+Testler etkinleştirdikleri fontları sonunda Windows'tan kaldırır ve geçici klasörleri siler. Temel paket panoya bir kez "GFL test" yazar. Yoğun kullanım testleri ~300 MB geçici dosya yazar ve Windows'un font ekleme hızı nedeniyle birkaç dakika sürer.
+
+*Tests launch the real app with a throwaway profile and check the results. Windows only. Run `npm test` before every release; `npm run test:stress` and `npm run test:packaged` for larger changes.*
+
 ## Lisans / License
 
 [MIT](LICENSE). Bağımlılıklar (Electron, fontkit, koffi) da MIT lisanslıdır.
