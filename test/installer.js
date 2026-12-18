@@ -36,7 +36,12 @@ async function until(fn, ms, every = 500) {
 
 const fails = [];
 let count = 0;
-const ok = (cond, msg) => { count++; console.log(`${cond ? '  ✓' : '  ✗'} ${msg}`); if (!cond) fails.push(msg); };
+// GitHub Actions'ta başarısızlıklar "annotation" olarak da yazılır: oturum açmadan görülebilir.
+const ok = (cond, msg) => {
+  count++;
+  console.log(`${cond ? '  ✓' : '  ✗'} ${msg}`);
+  if (!cond) { fails.push(msg); if (process.env.GITHUB_ACTIONS) console.log(`::error title=Kurulum testi::${msg.replace(/\r?\n/g, ' ')}`); }
+};
 
 const uninstallEntry = () => {
   const out = ps(`Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like '${NAME}*' } | Select-Object -First 1 DisplayName, DisplayVersion, InstallLocation, UninstallString, Publisher | ConvertTo-Json -Compress`);
@@ -67,20 +72,20 @@ const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Obj
     killApp(dir); // kurulum sonrası kendiliğinden açıldıysa kapat
 
     // 2. Dosyalar
-    ok(fs.existsSync(exe), 'uygulama dosyası kuruldu');
+    ok(fs.existsSync(exe), `uygulama dosyası kuruldu (${fs.existsSync(dir) ? fs.readdirSync(dir).slice(0, 8).join(', ') : dir + ' yok'})`);
     ok(fs.existsSync(path.join(dir, `Uninstall ${NAME}.exe`)), 'kaldırma programı kuruldu');
     ok(fs.existsSync(path.join(dir, 'resources', 'app.asar')), 'uygulama paketi (app.asar) var');
     ok(fs.existsSync(path.join(dir, 'resources', 'app.asar.unpacked', 'node_modules', 'koffi')), 'font etkinleştirme kitaplığı (koffi) paket dışında');
 
     // 3. Kayıt defteri (Ayarlar → Uygulamalar)
     const entry = uninstallEntry();
-    ok(!!entry, '"Uygulamalar" listesine eklendi');
+    ok(!!entry, `"Uygulamalar" listesine eklendi (${JSON.stringify(entry)})`);
     ok(entry && entry.DisplayVersion === pkg.version, `görünen sürüm ${entry && entry.DisplayVersion}`);
-    ok(entry && path.resolve(entry.InstallLocation || '') === path.resolve(dir), 'kurulum klasörü doğru kaydedildi');
+    ok(entry && path.resolve((entry.InstallLocation || '').replace(/"/g, '')) === path.resolve(dir), `kurulum klasörü doğru kaydedildi (${entry && entry.InstallLocation})`);
 
     // 4. Kısayollar
-    ok(path.resolve(shortcutTarget(lnkStart) || '.') === exe, 'Başlat menüsü kısayolu uygulamayı gösteriyor');
-    ok(path.resolve(shortcutTarget(lnkDesktop) || '.') === exe, 'masaüstü kısayolu uygulamayı gösteriyor');
+    ok(path.resolve(shortcutTarget(lnkStart) || '.') === exe, `Başlat menüsü kısayolu uygulamayı gösteriyor (${lnkStart} → ${shortcutTarget(lnkStart) || 'yok'})`);
+    ok(path.resolve(shortcutTarget(lnkDesktop) || '.') === exe, `masaüstü kısayolu uygulamayı gösteriyor (${lnkDesktop} → ${shortcutTarget(lnkDesktop) || 'yok'})`);
 
     // 5. Uygulama açılıyor mu? (init çalışınca scan-cache.json yazılır)
     const cache = path.join(userData, 'scan-cache.json');
@@ -96,7 +101,8 @@ const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Obj
     ok(!!closed, 'uygulama normal kapandı');
     killApp(dir);
     const log = path.join(userData, 'error.log');
-    ok(!fs.existsSync(log) || !/uncaught|rejection/.test(fs.readFileSync(log, 'utf8')), 'hata günlüğünde beklenmeyen hata yok');
+    const logText = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
+    ok(!/uncaught|rejection/.test(logText), `hata günlüğünde beklenmeyen hata yok ${logText.slice(-300)}`);
 
     // 6. Sessiz kaldırma (kaldırıcı kendini geçici klasöre kopyalayıp oradan çalışır)
     spawnSync(path.join(dir, `Uninstall ${NAME}.exe`), ['/S'], { timeout: 120000 });
@@ -106,7 +112,7 @@ const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Obj
     ok(!uninstallEntry(), '"Uygulamalar" listesinden çıkarıldı');
     ok(!fs.existsSync(lnkStart), 'Başlat menüsü kısayolu silindi');
     ok(!fs.existsSync(lnkDesktop), 'masaüstü kısayolu silindi');
-    ok(fs.existsSync(path.join(userData, 'library.json')), 'kullanıcı kitaplığı (ayarlar, koleksiyonlar) korundu');
+    ok(fs.existsSync(path.join(userData, 'library.json')), `kullanıcı kitaplığı korundu (${fs.existsSync(userData) ? fs.readdirSync(userData).join(', ') : 'klasör yok'})`);
   } catch (e) {
     fails.push('test çalıştırılamadı: ' + (e.stack || e));
   } finally {
