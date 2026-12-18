@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Kurulum dosyası testi: sessiz kurulum, dosyalar, kısayollar, kayıt defteri, uygulamanın
-// açılması, sessiz kaldırma ve geride bir şey kalmaması.
+// açılması, uygulama içi güncellemenin yaptığı gibi üzerine kurulum, sessiz kaldırma ve
+// geride bir şey kalmaması.
 //
 //   node test/installer.js [setup.exe] --yes
 //
@@ -51,6 +52,7 @@ const uninstallEntry = () => {
   const out = ps(`Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like '${NAME}*' } | Select-Object -First 1 DisplayName, DisplayVersion, InstallLocation, UninstallString, Publisher | ConvertTo-Json -Compress`);
   try { return out ? JSON.parse(out) : null; } catch { return null; }
 };
+const uninstallCount = () => +ps(`@(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like '${NAME}*' }).Count`);
 const shortcutTarget = lnk => ps(`if (Test-Path -LiteralPath '${lnk}') { (New-Object -ComObject WScript.Shell).CreateShortcut('${lnk}').TargetPath }`);
 const appProcesses = dir => ps(`@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith('${dir}', 'OrdinalIgnoreCase') }).Count`);
 const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith('${dir}', 'OrdinalIgnoreCase') } | Stop-Process -Force`);
@@ -110,7 +112,26 @@ const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Obj
     const logText = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
     ok(!/uncaught|rejection/.test(logText), `hata günlüğünde beklenmeyen hata yok ${logText.slice(-300)}`);
 
-    // 6. Sessiz kaldırma (kaldırıcı kendini geçici klasöre kopyalayıp oradan çalışır)
+    // 6. Güncelleme: uygulama içi güncelleme indirdiği kurulum dosyasını bu argümanlarla
+    // çalıştırır (/D yok: kurulum eski klasörü kendisi bulmalı). Ardından uygulama açılır.
+    const marker = path.join(dir, 'resources', 'gfl-eski-surum.txt');
+    fs.writeFileSync(marker, 'güncellemede silinmeli');
+    const t1 = Date.now();
+    const u = spawnSync(setup, ['--updated', '/S', '--force-run'], { timeout: 300000 });
+    ok(u.status === 0, `güncelleme kurulumu bitti (çıkış kodu ${u.status}, ${((Date.now() - t1) / 1000).toFixed(0)} sn)`);
+    ok(fs.existsSync(exe), 'uygulama aynı (seçilen) klasörde');
+    ok(!fs.existsSync(marker), 'eski sürümün dosyaları temizlendi');
+    const defaultDir = path.join(process.env.LOCALAPPDATA, 'Programs', NAME);
+    ok(samePath(dir, defaultDir) || !fs.existsSync(defaultDir), `varsayılan klasöre ikinci bir kopya kurulmadı (${defaultDir})`);
+    ok(uninstallCount() === 1, `"Uygulamalar" listesinde tek kayıt var (${uninstallCount()})`);
+    const reopened = await until(() => ps(`(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${exe}' -and $_.MainWindowTitle } | Select-Object -First 1).MainWindowTitle`), 60000, 1000);
+    ok(reopened === NAME, `güncellemeden sonra uygulama kendiliğinden açıldı (${reopened || 'pencere yok'})`);
+    ps(`Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${exe}' } | ForEach-Object { $_.CloseMainWindow() | Out-Null }`);
+    await until(() => appProcesses(dir) === '0', 20000);
+    killApp(dir);
+    ok(fs.existsSync(path.join(userData, 'library.json')), 'güncellemeden sonra kitaplık yerinde');
+
+    // 7. Sessiz kaldırma (kaldırıcı kendini geçici klasöre kopyalayıp oradan çalışır)
     spawnSync(path.join(dir, `Uninstall ${NAME}.exe`), ['/S'], { timeout: 120000 });
     const gone = await until(() => !fs.existsSync(exe), 90000, 1000);
     ok(!!gone, 'kaldırma uygulama dosyalarını sildi');

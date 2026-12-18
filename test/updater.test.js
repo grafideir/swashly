@@ -1,0 +1,198 @@
+// Otomatik güncelleme: 127.0.0.1'de sahte bir güncelleme sunucusu kurulur ve uygulama ona
+// yönlendirilir. Gerçek GitHub'a gidilmez; indirilen dosya hiçbir zaman çalıştırılmaz.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
+
+const CURRENT = require('../package.json').version;
+const NEWER = CURRENT.replace(/\d+$/, n => String(+n + 1));
+const CACHE = 'gfl-test-updater';
+
+// Sahte kurulum dosyası: rastgele 2 MB (gerçek bir program değil).
+const PAYLOAD = crypto.randomBytes(2 * 1024 * 1024);
+const SHA512 = crypto.createHash('sha512').update(PAYLOAD).digest('base64');
+
+function yml({ version = NEWER, sha512 = SHA512 } = {}) {
+  const file = `GrafideirFontLibrary-${version}-setup.exe`;
+  return `version: ${version}\nfiles:\n  - url: ${file}\n    sha512: ${sha512}\n    size: ${PAYLOAD.length}\npath: ${file}\nsha512: ${sha512}\nreleaseDate: '2026-12-18T00:00:00.000Z'\n`;
+}
+
+// Her test kendi sunucusunu açar; gelen istekler ctx.requests'e yazılır.
+function server(ctx, route) {
+  ctx.requests = [];
+  return new Promise(resolve => {
+    ctx.server = http.createServer((req, res) => {
+      ctx.requests.push(req.url);
+      const r = route(req.url);
+      if (!r) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { 'Content-Type': r.type || 'application/octet-stream', 'Content-Length': r.body.length });
+      res.end(r.body);
+    }).listen(0, '127.0.0.1', () => {
+      const feed = `http://127.0.0.1:${ctx.server.address().port}/`;
+      ctx.config = { updateFeed: feed, updateDelay: 300 };
+      fs.mkdirSync(ctx.userData, { recursive: true });
+      fs.writeFileSync(path.join(ctx.userData, 'dev-app-update.yml'), `provider: generic\nurl: ${feed}\nupdaterCacheDirName: ${CACHE}\n`);
+      resolve();
+    });
+  });
+}
+
+const feedRoute = opts => url => {
+  if (url.startsWith('/latest.yml')) return { body: Buffer.from(opts.yml), type: 'text/yaml' };
+  if (/-setup\.exe$/.test(url.split('?')[0])) return { body: PAYLOAD };
+  return null; // blockmap yok: tam indirmeye düşmeli
+};
+
+function cleanup(ctx) {
+  if (ctx.server) ctx.server.close();
+  fs.rmSync(path.join(process.env.LOCALAPPDATA || os.tmpdir(), CACHE), { recursive: true, force: true });
+}
+
+module.exports = [
+  {
+    name: 'güncelleme: yeni sürüm bildirilir, indirilir ve doğrulanır',
+    timeout: 90,
+    prepare: async ctx => { await server(ctx, feedRoute({ yml: yml() })); return { version: CURRENT }; },
+    cleanup,
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          const shown = await h.until(() => /Yeni sürüm/.test(h.shown('#updateCard')) && h.shown('#updateCard'), 20000);
+          return { shown: shown || '', status: await window.api.updateStatus() };
+        }
+      },
+      {
+        js: async (v, h) => {
+          document.querySelector('#updateCard [data-u="download"]').click();
+          const ready = await h.until(() => /Güncelleme hazır/.test(h.shown('#updateCard')) && h.shown('#updateCard'), 30000);
+          return { ready: ready || '', status: await window.api.updateStatus(), hasInstall: !!document.querySelector('#updateCard [data-u="install"]') };
+        }
+      },
+      {
+        // "Sonra": kart kapanır; Ayarlar sayfası durumu gösterir.
+        js: async (v, h) => {
+          document.querySelector('#updateCard [data-u="later"]').click();
+          document.querySelector('.rail-btn[data-page="settings"]').click();
+          const line = await h.until(() => document.querySelector('#sUpdState')?.innerText);
+          return { cardAfter: h.shown('#updateCard'), line, about: document.querySelector('#settingsPage').innerText.includes('GrafideirFontLibrary ' + v.version) };
+        }
+      }
+    ],
+    check(r, t, ctx) {
+      const a = t.step(r, 0, 'bildirim');
+      t.ok(a.shown.includes(NEWER), `kartta yeni sürüm yazıyor (${a.shown})`);
+      t.equal(a.status && a.status.state, 'available', 'durum: yeni sürüm var');
+      const b = t.step(r, 1, 'indirme');
+      t.ok(b.ready.includes(NEWER), `indirildi ve kurulmaya hazır (${b.ready || JSON.stringify(b.status)})`);
+      t.equal(b.status && b.status.state, 'downloaded', 'durum: indirildi');
+      t.ok(b.hasInstall, '"Yeniden başlat ve kur" düğmesi var');
+      const c = t.step(r, 2, 'sonra');
+      t.equal(c.cardAfter, '', '"Sonra" kartı kapatıyor');
+      t.ok(/Kurulmaya hazır/.test(c.line || ''), `Ayarlar durumu gösteriyor (${c.line})`);
+      t.ok(c.about, 'Hakkında bölümü gerçek sürümü gösteriyor');
+      t.ok(ctx.requests.some(u => u.startsWith('/latest.yml')), 'sunucuya soruldu');
+      t.ok(ctx.requests.some(u => u.includes('-setup.exe')), 'kurulum dosyası indirildi');
+    }
+  },
+  {
+    name: 'güncelleme: SHA-512 tutmayan dosya reddedilir',
+    timeout: 90,
+    prepare: ctx => server(ctx, feedRoute({ yml: yml({ sha512: crypto.createHash('sha512').update('başka dosya').digest('base64') }) })),
+    cleanup,
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          await h.until(() => /Yeni sürüm/.test(h.shown('#updateCard')), 20000);
+          document.querySelector('#updateCard [data-u="download"]').click();
+          await h.until(async () => ['error', 'downloaded'].includes((await window.api.updateStatus()).state), 30000);
+          return { status: await window.api.updateStatus(), card: h.shown('#updateCard'), toast: document.querySelector('#toast').innerText };
+        }
+      }
+    ],
+    check(r, t) {
+      const a = t.step(r, 0, 'bozuk dosya');
+      t.equal(a.status && a.status.state, 'error', `indirme reddedildi (${JSON.stringify(a.status)})`);
+      t.ok(!/Güncelleme hazır/.test(a.card || ''), 'kurulmaya hazır görünmüyor');
+      t.ok(/sha512|checksum/i.test((a.status && a.status.message) || ''), `neden: sağlama tutmadı (${a.status && a.status.message})`);
+    }
+  },
+  {
+    name: 'güncelleme: aynı sürümde kart çıkmaz, elle denetim "güncel" der',
+    timeout: 60,
+    prepare: ctx => server(ctx, feedRoute({ yml: yml({ version: CURRENT }) })),
+    cleanup,
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          await h.until(async () => (await window.api.updateStatus()).state === 'none', 20000);
+          document.querySelector('.rail-btn[data-page="settings"]').click();
+          (await h.until(() => document.querySelector('#sUpdNow'))).click();
+          const toast = await h.until(() => /güncel/.test(document.querySelector('#toast').innerText) && document.querySelector('#toast').innerText, 15000);
+          return { status: await window.api.updateStatus(), card: h.shown('#updateCard'), toast: toast || '' };
+        }
+      }
+    ],
+    check(r, t, ctx) {
+      const a = t.step(r, 0, 'güncel');
+      t.equal(a.status && a.status.state, 'none', 'durum: güncel');
+      t.equal(a.card, '', 'kart gösterilmiyor');
+      t.ok(/güncel/.test(a.toast), `elle denetimde bilgi verildi (${a.toast})`);
+      t.ok(ctx.requests.filter(u => u.startsWith('/latest.yml')).length >= 2, 'otomatik ve elle iki kez soruldu');
+    }
+  },
+  {
+    name: 'güncelleme: bozuk yanıtta sessiz kalır, uygulama çalışmaya devam eder',
+    timeout: 60,
+    prepare: ctx => server(ctx, url => url.startsWith('/latest.yml') ? { body: Buffer.from('{{{ bu yaml değil: [', 'utf8') } : null),
+    cleanup,
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          await h.until(async () => (await window.api.updateStatus()).state === 'error', 20000);
+          await h.sleep(300);
+          const s = await window.api.init();
+          return { status: await window.api.updateStatus(), card: h.shown('#updateCard'), toast: document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').innerText, alive: Array.isArray(s.fonts) };
+        }
+      }
+    ],
+    check(r, t) {
+      const a = t.step(r, 0, 'bozuk yanıt');
+      t.equal(a.status && a.status.state, 'error', 'hata durumu kaydedildi');
+      t.equal(a.card, '', 'kart gösterilmiyor');
+      t.ok(!/Güncelleme/.test(a.toast), `otomatik denetim hatası kullanıcıya gösterilmiyor (${a.toast})`);
+      t.ok(a.alive, 'uygulama yanıt veriyor');
+    }
+  },
+  {
+    name: 'güncelleme: ayar kapalıyken sunucuya hiç gidilmez',
+    timeout: 60,
+    async prepare(ctx) {
+      await server(ctx, feedRoute({ yml: yml() }));
+      ctx.writeLibrary({ settings: { checkUpdates: false } });
+    },
+    cleanup,
+    steps: [
+      { js: async (v, h) => { await h.booted(); await h.sleep(3000); return { status: await window.api.updateStatus(), card: h.shown('#updateCard') }; } },
+      {
+        // Ayar yeniden açılınca denetim başlar.
+        js: async (v, h) => {
+          document.querySelector('.rail-btn[data-page="settings"]').click();
+          const box = await h.until(() => document.querySelector('#sUpdAuto'));
+          return { checked: box.checked };
+        }
+      }
+    ],
+    check(r, t, ctx) {
+      const a = t.step(r, 0, 'kapalı');
+      t.equal(ctx.requests.length, 0, 'hiç istek yapılmadı');
+      t.equal(a.card, '', 'kart gösterilmiyor');
+      t.equal(t.step(r, 1, 'ayar').checked, false, 'Ayarlar\'da kutu kapalı görünüyor');
+    }
+  }
+];

@@ -38,6 +38,8 @@ export function loadSnapshot(snap) {
   S.fonts = snap.fonts;
   S.st = snap.state;
   S.activationAvailable = snap.activationAvailable;
+  if (snap.version) S.version = snap.version;
+  if (snap.update) S.update = snap.update;
   if (snap.downloaded) S.downloaded = new Set(snap.downloaded);
   S.byId = new Map(S.fonts.map(f => [f.id, f]));
   const map = new Map();

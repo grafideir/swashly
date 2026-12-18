@@ -47,7 +47,7 @@ const DEFAULTS = {
   settings: {
     theme: 'dark', previewText: 'The quick brown fox jumps over the lazy dog.', size: 42,
     view: 'list', align: 'left', invert: false, color: '', bg: '', sort: 'az',
-    sidebar: true, syncFolder: '', watchFolder: '', autoActivate: true, sectionsClosed: {}
+    sidebar: true, syncFolder: '', watchFolder: '', autoActivate: true, checkUpdates: true, sectionsClosed: {}
   }
 };
 const store = new Store(path.join(userDir, 'library.json'), DEFAULTS, {
@@ -200,12 +200,82 @@ async function addFolder(p) {
   return true;
 }
 
+// ---------- Güncellemeler ----------
+// Kurulu sürüm GitHub'daki son yayımlanmış sürümü denetler, onayla indirir ve yeniden
+// başlatınca kurar. İndirilen dosya latest.yml'deki SHA-512 ile doğrulanır. Taslak ve
+// ön sürümler dikkate alınmaz. Taşınabilir sürüm kendini güncelleyemez: yalnızca haber verir.
+const PORTABLE = !!process.env.PORTABLE_EXECUTABLE_DIR;
+const RELEASES_URL = 'https://github.com/grafideir/grafideir-font-library/releases/latest';
+const SEMVER = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+let updater = null;
+let updateState = { state: 'idle' };
+let updateManual = false;
+
+function updatesSupported() {
+  return app.isPackaged || !!(TEST && TEST.updateFeed);
+}
+
+function setUpdate(s) {
+  updateState = s;
+  send('update-status', { ...s, manual: updateManual, portable: PORTABLE });
+}
+
+function getUpdater() {
+  if (updater) return updater;
+  const { autoUpdater } = require('electron-updater');
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.allowPrerelease = false;
+  autoUpdater.allowDowngrade = false;
+  autoUpdater.logger = { info() {}, debug() {}, warn: m => logError('update', m), error: m => logError('update', m) };
+  if (TEST && TEST.updateFeed) {
+    autoUpdater.autoInstallOnAppQuit = false; // test, indirilen dosyayı asla çalıştırmamalı
+    autoUpdater.forceDevUpdateConfig = true;
+    autoUpdater.updateConfigPath = path.join(TEST.userData, 'dev-app-update.yml'); // önbellek klasörünün adı
+    autoUpdater.setFeedURL({ provider: 'generic', url: TEST.updateFeed });
+  }
+  const version = info => (info && SEMVER.test(String(info.version)) ? String(info.version) : null);
+  autoUpdater.on('checking-for-update', () => setUpdate({ state: 'checking' }));
+  autoUpdater.on('update-available', info => {
+    const v = version(info);
+    setUpdate(v ? { state: 'available', version: v } : { state: 'error', message: 'geçersiz sürüm bilgisi' });
+  });
+  autoUpdater.on('update-not-available', () => setUpdate({ state: 'none' }));
+  autoUpdater.on('download-progress', p => setUpdate({ state: 'downloading', version: updateState.version, percent: Math.max(0, Math.min(100, Math.round(p.percent || 0))) }));
+  autoUpdater.on('update-downloaded', info => setUpdate({ state: 'downloaded', version: version(info) || updateState.version }));
+  autoUpdater.on('error', e => { logError('update', e); setUpdate({ state: 'error', version: updateState.version, message: String((e && e.message) || e).slice(0, 300) }); });
+  updater = autoUpdater;
+  return updater;
+}
+
+async function checkForUpdates(manual) {
+  if (!updatesSupported()) return updateState;
+  if (['checking', 'downloading', 'downloaded'].includes(updateState.state)) return updateState;
+  updateManual = !!manual;
+  try { await getUpdater().checkForUpdates(); } catch (e) { setUpdate({ state: 'error', message: String(e.message || e).slice(0, 300) }); }
+  return updateState;
+}
+
+let updateTimer = null;
+function scheduleUpdateChecks() {
+  clearTimeout(updateTimer);
+  if (!updatesSupported() || store.get('settings').checkUpdates === false) return;
+  const first = TEST && Number.isFinite(TEST.updateDelay) ? TEST.updateDelay : 10000;
+  updateTimer = setTimeout(function tick() {
+    if (store.get('settings').checkUpdates === false) return;
+    checkForUpdates(false);
+    updateTimer = setTimeout(tick, 6 * 60 * 60 * 1000); // açık kaldıkça 6 saatte bir
+  }, first);
+}
+
 function snapshot() {
   return {
     fonts: [...googleFonts, ...localFonts],
     state: store.data,
     activationAvailable: activation.isAvailable(),
     downloaded: googleFonts.filter(f => google.isDownloaded(f.family, f.variant)).map(f => f.id),
+    version: app.getVersion(),
+    update: { ...updateState, supported: updatesSupported(), portable: PORTABLE },
     notice: store.recovered ? `Ayar dosyası bozuk olduğu için sıfırlandı. Eski dosya yedeklendi: ${path.basename(store.recovered)}` : null
   };
 }
@@ -417,6 +487,7 @@ function registerIpc() {
     try { await syncImport(); } catch (e) { logError('sync', e); }
     setupWatcher();
     restoreActive().catch(e => logError('restore', e));
+    if (!updateTimer) scheduleUpdateChecks();
     return snapshot();
   });
 
@@ -470,8 +541,10 @@ function registerIpc() {
   handle('store:set', (_e, key, value) => {
     if (!Object.hasOwn(SETTABLE, key)) return false;
     const before = store.get('settings').watchFolder;
+    const updatesBefore = store.get('settings').checkUpdates;
     store.set(key, SETTABLE[key](value));
     if (key === 'settings' && store.get('settings').watchFolder !== before) setupWatcher();
+    if (key === 'settings' && store.get('settings').checkUpdates !== updatesBefore) scheduleUpdateChecks();
     return true;
   });
 
@@ -591,6 +664,21 @@ function registerIpc() {
     }
   });
   handle('shell:open', (_e, url) => openExternalSafe(url));
+
+  handle('update:status', () => ({ ...updateState, supported: updatesSupported(), portable: PORTABLE }));
+  handle('update:check', () => checkForUpdates(true));
+  handle('update:download', async () => {
+    if (PORTABLE || updateState.state !== 'available') return false;
+    setUpdate({ state: 'downloading', version: updateState.version, percent: 0 });
+    try { await getUpdater().downloadUpdate(); return true; } catch (e) { setUpdate({ state: 'error', version: updateState.version, message: String(e.message || e).slice(0, 300) }); return false; }
+  });
+  handle('update:install', () => {
+    if (updateState.state !== 'downloaded') return false;
+    store.flush();
+    setImmediate(() => getUpdater().quitAndInstall(true, true)); // sessiz kur, ardından uygulamayı aç
+    return true;
+  });
+  handle('update:releases', () => openExternalSafe(RELEASES_URL));
   // Pano yazımı ana süreçte: sandbox ve izin kısıtlamalarından etkilenmez, yalnızca metin.
   handle('clipboard:write', (_e, text) => {
     if (typeof text !== 'string' || text.length > 10 * 1024 * 1024) return false;

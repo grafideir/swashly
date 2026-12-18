@@ -101,6 +101,7 @@ function settings(v, defaults) {
     syncFolder: typeof s.syncFolder === 'string' && (!s.syncFolder || path.isAbsolute(s.syncFolder)) ? s.syncFolder : d.syncFolder,
     watchFolder: typeof s.watchFolder === 'string' && (!s.watchFolder || path.isAbsolute(s.watchFolder)) ? s.watchFolder : d.watchFolder,
     autoActivate: pick('autoActivate', isBool),
+    checkUpdates: pick('checkUpdates', isBool),
     sectionsClosed: closed
   };
 }

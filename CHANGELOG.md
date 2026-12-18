@@ -9,10 +9,14 @@ buraya bir bölüm ekleyin, `package.json` içindeki sürümü güncelleyin, son
 
 ### Yeni
 - **Kurulum dosyası:** `GrafideirFontLibrary-1.1.0-setup.exe` ile uygulama kurulabilir. Başlat menüsü ve masaüstü kısayolu oluşturur, Ayarlar → Uygulamalar'dan kaldırılabilir, yönetici izni gerektirmez. Kaldırma ayarlarınızı ve kitaplığınızı silmez.
-- Taşınabilir sürüm (`-portable.exe`) olduğu gibi sunulmaya devam ediyor.
+- **Otomatik güncelleme:** Kurulu sürüm açılışta ve açık kaldıkça 6 saatte bir GitHub'daki yayımlanmış sürümlere bakar. Yeni sürüm varsa sağ altta haber verir; "İndir" ile indirir, SHA-512 ile doğrular, "Yeniden başlat ve kur" ile kurar. Onayınız olmadan indirmez. Ayarlar → Güncellemeler'den kapatılabilir veya "Şimdi denetle" ile elle denetlenebilir.
+- Taşınabilir sürüm (`-portable.exe`) olduğu gibi sunulmaya devam ediyor; yeni sürüm çıkınca yalnızca haber verir.
+- Ayarlar → Hakkında artık gerçek sürüm numarasını gösteriyor.
 
 ### English
-- **Installer:** `GrafideirFontLibrary-1.1.0-setup.exe` adds Start menu and desktop shortcuts, can be removed from Settings → Apps and needs no admin rights. Uninstalling keeps your settings and library. The portable build is still available.
+- **Installer:** `GrafideirFontLibrary-1.1.0-setup.exe` adds Start menu and desktop shortcuts, can be removed from Settings → Apps and needs no admin rights. Uninstalling keeps your settings and library.
+- **Automatic updates:** the installed app checks GitHub's published releases at start-up and every 6 hours. When a new version is out it shows a notice; "İndir" downloads and verifies it (SHA-512) and "Yeniden başlat ve kur" installs it. Nothing is downloaded without your consent. It can be turned off in Settings → Güncellemeler.
+- The portable build is still available; it only notifies you about new versions.
 
 ## [1.0.1] – Güvenlik ve kararlılık güncellemesi
 

@@ -26,6 +26,11 @@ contextBridge.exposeInMainWorld('api', {
   syncExport: () => invoke('sync:export'),
   showInFolder: id => invoke('shell:show', id),
   openUrl: url => invoke('shell:open', url),
+  updateStatus: () => invoke('update:status'),
+  updateCheck: () => invoke('update:check'),
+  updateDownload: () => invoke('update:download'),
+  updateInstall: () => invoke('update:install'),
+  openReleases: () => invoke('update:releases'),
   win: cmd => ipcRenderer.send('win', cmd),
   on: (ch, fn) => ipcRenderer.on(ch, (_e, ...a) => fn(...a))
 });

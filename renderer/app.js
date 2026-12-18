@@ -5,6 +5,7 @@ import { S, api, loadSnapshot, onChange, emit, setActive, toggleStyles, stateOf,
   defaultSuper, superActive, save, syncSets } from './state.js';
 import { requestFace, setWanted, onFaceState } from './fontload.js';
 import * as pages from './pages.js';
+import { initUpdates } from './update.js';
 
 const DEFAULT_TEXT = 'The quick brown fox jumps over the lazy dog.';
 const PRESETS = [
@@ -41,6 +42,7 @@ async function boot() {
   renderSidebar();
   layoutList(true);
   $('#loading').hidden = true;
+  initUpdates();
   if (snap.notice) toast(snap.notice, 8000);
   else if (!snap.fonts.length) toast('Klasör ekleyerek veya Google sağlayıcısını açarak başlayın');
 }

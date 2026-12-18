@@ -3,6 +3,7 @@ import { icons, hydrateIcons } from './icons.js';
 import { $, $$, esc, toast, openMenu, menuAt, openModal, closeModal, prompt, copyText, confirmDialog } from './ui.js';
 import { S, api, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection, tagsOf, setTags, saveSettings, emit, syncSets } from './state.js';
 import { ensureFace, requestFace } from './fontload.js';
+import { updateStatusText } from './update.js';
 
 let ctx = null;
 let currentPage = null;
@@ -501,8 +502,11 @@ function renderSettings() {
     <h2 class="sec">Otomatik aktivasyon</h2>
     <div class="field"><div class="lbl"><b>İzleme klasörü</b><span>Belgelerdeki fontları otomatik etkinleştirir</span></div>
       <div class="ctl">${st.watchFolder ? `<span class="path">${esc(st.watchFolder)}</span>` : '<span style="color:var(--muted)">Kapalı</span>'}<button class="btn ghost" id="sAuto">Ayarla</button></div></div>
+    <h2 class="sec">Güncellemeler</h2>
+    <div class="field"><div class="lbl"><b>Yeni sürümleri denetle</b><span>Açılışta ve açık kaldıkça 6 saatte bir GitHub'daki yayımlanmış sürümlere bakar. Hiçbir şey sormadan indirmez veya kurmaz.</span></div>
+      <div class="ctl"><label class="check"><input type="checkbox" id="sUpdAuto" ${st.checkUpdates !== false ? 'checked' : ''}>Otomatik denetle</label><span id="sUpdState" style="color:var(--muted);font-size:12.5px">${esc(updateStatusText())}</span><button class="btn ghost" id="sUpdNow" ${S.update && S.update.supported ? '' : 'disabled'}>${icons.sync}Şimdi denetle</button></div></div>
     <h2 class="sec">Hakkında</h2>
-    <div class="field"><div class="lbl"><b>GrafideirFontLibrary 1.0</b><span>Açık kaynaklı font yöneticisi · MIT lisansı</span></div><div class="ctl" style="color:var(--muted);font-size:12.5px">Aktivasyon: ${S.activationAvailable ? 'Windows GDI (kurulumsuz, oturum boyunca)' : 'kullanılamıyor'} · ${S.families.length} aile / ${S.fonts.length} stil</div></div>
+    <div class="field"><div class="lbl"><b>GrafideirFontLibrary ${esc(S.version || '')}</b><span>Açık kaynaklı font yöneticisi · MIT lisansı</span></div><div class="ctl" style="color:var(--muted);font-size:12.5px">Aktivasyon: ${S.activationAvailable ? 'Windows GDI (kurulumsuz, oturum boyunca)' : 'kullanılamıyor'} · ${S.families.length} aile / ${S.fonts.length} stil</div></div>
   </div></div>`;
   page.onclick = async e => {
     const th = e.target.closest('[data-theme]');
@@ -516,8 +520,10 @@ function renderSettings() {
     if (id === 'sSyncPick') { const p = await api.pickFolder('Senkronizasyon klasörünü seç'); if (p) { st.syncFolder = p; await api.set('settings', st); const r = await api.syncNow(); if (r && !r.error) ctx.reload(r); toast('Senkronizasyon açıldı'); renderSettings(); } }
     if (id === 'sSyncNow') { const r = await api.syncNow(); if (r && r.error) toast('Hata: ' + r.error); else { ctx.reload(r); toast('Eşitlendi'); } }
     if (id === 'sSyncClear') { st.syncFolder = ''; await api.set('settings', st); renderSettings(); }
+    if (id === 'sUpdNow') api.updateCheck();
     if (id === 'sAuto') { showPage('auto'); $$('.rail-btn[data-page]').forEach(x => x.classList.toggle('active', x.dataset.page === 'auto')); }
   };
+  $('#sUpdAuto').onchange = async e => { st.checkUpdates = e.target.checked; await api.set('settings', st); };
   $('#sGoogle').onchange = async e => { $('#loading').hidden = false; ctx.reload(await api.toggleProvider('google', e.target.checked)); $('#loading').hidden = true; };
 }
 

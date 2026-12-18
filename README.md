@@ -12,6 +12,7 @@ Windows için açık kaynaklı font yöneticisi. Fontları Windows'a **kurmadan*
 - **Taşınabilir:** `GrafideirFontLibrary-x.y.z-portable.exe` kurulum gerektirmez; USB bellekten de çalışır.
 - Dosyalar dijital olarak imzalı olmadığı için Windows SmartScreen ilk açılışta uyarı gösterebilir (“Ek bilgi → Yine de çalıştır”). İndirdiğiniz dosyayı sürüm notundaki SHA-256 değeriyle doğrulayabilirsiniz.
 - Kaldırma ayarlarınızı ve kitaplığınızı silmez; bunlar `%APPDATA%\GrafideirFontLibrary` klasöründe kalır.
+- **Güncellemeler:** Kurulu sürüm, GitHub'da yeni bir sürüm yayımlandığında sağ altta haber verir. "İndir" deyince indirir, SHA-512 ile doğrular ve "Yeniden başlat ve kur" ile kurar; siz onaylamadan hiçbir şey indirmez. Taşınabilir sürüm yalnızca haber verir. Ayarlar → Güncellemeler'den kapatılabilir.
 - **Kaynaktan:**
   ```
   npm install
@@ -19,7 +20,7 @@ Windows için açık kaynaklı font yöneticisi. Fontları Windows'a **kurmadan*
   ```
 - **Paketleme:** `npm run dist` → `dist/` klasöründe kurulum dosyası ve taşınabilir exe
 
-Ayarlar ve kitaplık bilgisi `%APPDATA%\GrafideirFontLibrary` klasöründe tutulur. Uygulama hiçbir veriyi dışarı göndermez; tek ağ trafiği Google Fonts kataloğu ve font dosyalarıdır.
+Ayarlar ve kitaplık bilgisi `%APPDATA%\GrafideirFontLibrary` klasöründe tutulur. Uygulama hiçbir veriyi dışarı göndermez; tek ağ trafiği Google Fonts kataloğu, font dosyaları ve (kapatılmadıysa) GitHub'daki sürüm denetimidir.
 
 ## Özellikler / Features
 

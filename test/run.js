@@ -38,6 +38,8 @@ const HELPERS = `{
   },
   booted() { return this.until(() => document.getElementById('loading') && document.getElementById('loading').hidden, 90000); },
   local: s => s.fonts.filter(f => f.source === 'local'),
+  // Görünen öğenin metni; gizliyse ya da yoksa boş.
+  shown: sel => { const e = document.querySelector(sel); return e && !e.hidden ? e.innerText : ''; },
   // Sayfanın donup donmadığını ölçer: iş sürerken 100 ms'lik zamanlayıcının kaç kez çalıştığı.
   ticker() { let n = 0; const iv = setInterval(() => n++, 100); return { stop: () => { clearInterval(iv); return n; } }; }
 }`;
@@ -57,7 +59,7 @@ function writeLibrary(ctx, lib) {
 function runApp(test, ctx, vars) {
   return new Promise(resolve => {
     const steps = test.steps.map(s => ({ wait: s.wait || 0, js: s.js ? stepSource(s, vars) : undefined }));
-    const env = { ...process.env, GFL_TEST: JSON.stringify({ userData: ctx.userData, steps }) };
+    const env = { ...process.env, GFL_TEST: JSON.stringify({ ...(ctx.config || {}), userData: ctx.userData, steps }) };
     delete env.ELECTRON_RUN_AS_NODE;
     const p = spawn(ELECTRON, [APP], { env, cwd: ROOT });
     const results = [];
@@ -170,6 +172,7 @@ function loadTests() {
     } catch (e) {
       fails.push('test çalıştırılamadı: ' + (e.stack || e));
     } finally {
+      if (test.cleanup) { try { await test.cleanup(ctx); } catch (e) { fails.push('temizlik başarısız: ' + e.message); } }
       const unloaded = unloadFonts(dir);
       if (unloaded && VERBOSE) console.log(`    │ ${unloaded} test fontu Windows'tan kaldırıldı`);
       if (!KEEP) removeDir(dir);
