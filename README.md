@@ -38,6 +38,15 @@ Ayarlar ve kitaplık bilgisi `%APPDATA%\GrafideirFontLibrary` klasöründe tutul
 - Uygulama hiçbir font dosyası içermez. Google Fonts fontları kendi açık lisanslarıyla (SIL OFL, Apache 2.0, UFL) sunulur. Yerel fontlarınızın lisans koşulları size aittir.
 - Google Fonts kataloğu `fonts.google.com/metadata/fonts` ve `fonts.googleapis.com/css2` adreslerinden okunur. Bunlar herkese açık ama resmî olarak belgelenmiş bir API değildir; Google değiştirirse güncelleme gerekebilir.
 
+## Güvenlik / Security
+
+- Arayüz sandbox içinde çalışır; ana sürece yalnızca uygulamanın kendi sayfası komut gönderebilir ve pencere başka bir adrese yönlendirilemez.
+- Font adları, ayar dosyası, Google kataloğu ve senkron dosyası doğrulanır; bozuk bir dosya uygulamayı açılamaz hale getirmez. Bozuk `library.json` silinmez, `library.json.corrupt-<zaman>` olarak yedeklenir. Hatalar `%APPDATA%\GrafideirFontLibrary\error.log` dosyasına yazılır.
+- **Güven sınırları:** Etkinleştirilen fontlar Windows'un kendi font ayrıştırıcısına verilir; güvenmediğiniz kaynaklardan gelen fontları etkinleştirmeyin. Senkron klasörünün `fonts/` alt klasörü kitaplığa otomatik eklenir; bu klasörü yalnızca güvendiğiniz kişilerle paylaşın.
+- `C:\Windows\Fonts` ve kullanıcı font klasöründeki (kurulu) fontlar etkinleştirilmez ve kaldırılmaz.
+- Bir güvenlik açığı bulursanız lütfen herkese açık issue yerine GitHub'daki "Report a vulnerability" (Security) sekmesini kullanın.
+- *The renderer is sandboxed and only the app's own page may call the main process. All on-disk and synced data is validated. Fonts you activate are parsed by Windows itself, so only activate fonts you trust. Treat a shared sync folder as a trust boundary. Please report vulnerabilities privately via GitHub's Security tab.*
+
 ## Lisans / License
 
 [MIT](LICENSE). Bağımlılıklar (Electron, fontkit, koffi) da MIT lisanslıdır.
