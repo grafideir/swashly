@@ -83,18 +83,24 @@ export function save(key) {
 }
 
 // ---------- Aktivasyon ----------
+const pending = new Map(); // id -> açılıyor mu (true) / kapanıyor mu (false)
 export async function setActive(ids, on) {
   ids = ids.filter(id => on ? !S.activeSet.has(id) : S.activeSet.has(id));
   if (!ids.length) return;
   if (!S.activationAvailable) { toast('Font aktivasyonu bu sistemde kullanılamıyor'); return; }
-  // İyimser güncelleme
-  for (const id of ids) on ? S.activeSet.add(id) : S.activeSet.delete(id);
+  // İyimser güncelleme. İstekler ana süreçte sırayla işlenir; sonuç geldiğinde
+  // hâlâ sırada bekleyen diğer isteklerin iyimser durumu korunur.
+  for (const id of ids) { on ? S.activeSet.add(id) : S.activeSet.delete(id); pending.set(id, on); }
   emit('active');
-  const r = await api.activate(ids, on);
+  let r;
+  try { r = await api.activate(ids, on); }
+  catch (e) { r = { active: S.st.active, recent: S.st.recent, errors: [e.message] }; }
+  finally { for (const id of ids) if (pending.get(id) === on) pending.delete(id); }
   S.st.active = r.active;
   S.st.recent = r.recent;
-  for (const id of ids) { const f = S.byId.get(id); if (f && f.source === 'google' && on) S.downloaded.add(id); }
+  for (const id of ids) { const f = S.byId.get(id); if (f && f.source === 'google' && on && r.active.includes(id)) S.downloaded.add(id); }
   syncSets();
+  for (const [id, v] of pending) v ? S.activeSet.add(id) : S.activeSet.delete(id);
   emit('active');
   if (r.errors && r.errors.length) toast('Bazı fontlar etkinleştirilemedi: ' + r.errors.slice(0, 2).join(', '));
 }

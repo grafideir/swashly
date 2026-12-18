@@ -310,3 +310,7 @@ kbd { background: var(--sel); border-radius: 4px; padding: 1px 6px; font: 12px C
 .meta { min-width: 0; overflow: hidden; }
 .meta .fam { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
 .card .meta .src, .card .meta .tagchip { display: none; }
+
+/* Glif ızgarasında tam genişlikte bilgi mesajı */
+.glyph-msg { grid-column: 1 / -1; padding: 28px 30px; background: var(--bg); color: var(--text); line-height: 1.6; max-width: 640px; }
+.glyph-grid:has(> .glyph-msg) { display: block; }

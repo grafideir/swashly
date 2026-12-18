@@ -171,11 +171,16 @@ async function loadDetails(styleId) {
   const d = await api.details(styleId);
   if (!d) throw new Error('Font okunamadı');
   let alias = glyphFaceCache.get(d.file);
-  if (!alias) {
-    alias = 'gx' + glyphFaceCache.size;
-    const ff = new FontFace(alias, `url("${d.url}")`);
-    document.fonts.add(ff);
-    await ff.load();
+  if (alias === undefined) {
+    // Chromium, standart dışı ya da bozuk fontları güvenlik denetiminde (OTS) reddeder.
+    // Bu durumda bilgi ve lisans yine gösterilir, yalnızca glif önizlemesi yapılamaz.
+    const name = 'gx' + glyphFaceCache.size;
+    try {
+      const ff = new FontFace(name, `url("${d.url}")`);
+      document.fonts.add(ff);
+      await ff.load();
+      alias = name;
+    } catch { alias = null; }
     glyphFaceCache.set(d.file, alias);
   }
   d.alias = alias;
@@ -208,8 +213,9 @@ async function renderGlyphs(body) {
     <div class="glyph-layout"><div style="flex:1"><div class="glyph-grid" id="gGrid"><div style="padding:30px;color:var(--muted);background:var(--bg)">Glifler yükleniyor…</div></div><div id="gMore"></div></div><div class="glyph-inspect" id="gInspect"></div></div>`;
   $('#gStyle').onchange = e => { detail.styleId = e.target.value; detail.glyph.sel = null; renderGlyphs(body); };
   let d;
-  try { d = await loadDetails(detail.styleId); } catch (e) { $('#gGrid').innerHTML = `<div style="padding:30px;background:var(--bg)">Glifler okunamadı: ${esc(e.message)}</div>`; return; }
+  try { d = await loadDetails(detail.styleId); } catch (e) { $('#gGrid').innerHTML = `<div class="glyph-msg">Glifler okunamadı: ${esc(e.message)}</div>`; return; }
   if (!body.isConnected || detail.tab !== 'glyphs') return;
+  if (!d.alias) { $('#gGrid').innerHTML = `<div class="glyph-msg">Bu font önizlenemiyor: dosya tarayıcının font denetiminden geçemedi (bozuk ya da standart dışı olabilir). Bilgi ve lisans sekmesi yine de kullanılabilir.</div>`; return; }
   const blockSel = $('#gBlock');
   const counts = BLOCKS.map(([n, a, b]) => [n, d.cps.filter(cp => cp >= a && cp <= b).length]).filter(x => x[1]);
   blockSel.innerHTML = `<option value="">Tüm bloklar (${d.cps.length})</option>` + counts.map(([n, c]) => `<option value="${esc(n)}" ${detail.glyph.block === n ? 'selected' : ''}>${esc(n)} (${c})</option>`).join('');

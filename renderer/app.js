@@ -22,6 +22,11 @@ hydrateIcons();
 // ---------- Başlatma ----------
 api.on('progress', p => progress(p));
 api.on('maximized', m => setIcon($('[data-win="max"]'), m ? 'winRestore' : 'winMax'));
+// Açılışta arka planda yeniden yüklenen aktif fontlar; arayüz hazır değilse açılışta uygulanır.
+let earlySync = null;
+function applyActiveSync(r) { S.st.active = r.active; S.st.recent = r.recent; syncSets(); emit('active'); }
+api.on('active-sync', r => { if (S.st) applyActiveSync(r); else earlySync = r; });
+api.on('notice', msg => toast(msg, 6000));
 api.on('auto-activated', r => {
   S.st.active = r.active; S.st.recent = r.recent; syncSets(); emit('active');
   toast(`${r.file}: ${r.ids.length} font otomatik etkinleştirildi`);
@@ -31,11 +36,13 @@ api.on('auto-activated', r => {
 async function boot() {
   const snap = await api.init();
   loadSnapshot(snap);
+  if (earlySync) { applyActiveSync(earlySync); earlySync = null; }
   applySettings();
   renderSidebar();
   layoutList(true);
   $('#loading').hidden = true;
-  if (!snap.fonts.length) toast('Klasör ekleyerek veya Google sağlayıcısını açarak başlayın');
+  if (snap.notice) toast(snap.notice, 8000);
+  else if (!snap.fonts.length) toast('Klasör ekleyerek veya Google sağlayıcısını açarak başlayın');
 }
 
 function reload(snap) {
@@ -302,13 +309,15 @@ $('#addFolderBtn').onclick = async () => reload(await api.addFolder());
 $('#viewBtn').onclick = () => { const st = S.st.settings; st.view = st.view === 'grid' ? 'list' : 'grid'; saveSettings(); applySettings(); layoutList(true); };
 $('#invertBtn').onclick = () => { S.st.settings.invert = !S.st.settings.invert; saveSettings(); applySettings(); };
 $('#alignBtn').onclick = () => { const st = S.st.settings; st.align = { left: 'center', center: 'right', right: 'left' }[st.align || 'left']; saveSettings(); applySettings(); };
+// Kaydırıcı çok hızlı oynatıldığında listeyi her olayda değil, karede bir kez yeniden çiz.
+let sizeFrame = 0;
 $('#sizeSlider').addEventListener('input', e => {
   S.st.settings.size = +e.target.value;
   $('#sizeLabel').textContent = e.target.value + 'px';
   updateSliderFill();
   saveSettings();
-  layoutList(true);
-  pages.onPreviewChange();
+  if (sizeFrame) return;
+  sizeFrame = requestAnimationFrame(() => { sizeFrame = 0; layoutList(true); pages.onPreviewChange(); });
 });
 $('#resetBtn').onclick = () => {
   Object.assign(S.st.settings, { size: 42, previewText: DEFAULT_TEXT, align: 'left', invert: false, color: '', bg: '' });
@@ -737,10 +746,11 @@ function bumpSize(d) {
 let dragDepth = 0;
 window.addEventListener('dragenter', e => { if (e.dataTransfer.types.includes('Files')) { dragDepth++; $('#dropHint').hidden = false; } });
 window.addEventListener('dragleave', e => { if (e.dataTransfer.types.includes('Files') && --dragDepth <= 0) { dragDepth = 0; $('#dropHint').hidden = true; } });
-window.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+// Pencereye bırakılan hiçbir şey (bağlantı, metin, dosya) sayfayı başka yere götürmesin.
+window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', async e => {
-  if (!e.dataTransfer.files.length) return;
   e.preventDefault();
+  if (!e.dataTransfer.files.length) return;
   dragDepth = 0;
   $('#dropHint').hidden = true;
   const paths = [...e.dataTransfer.files].map(f => api.pathForFile ? api.pathForFile(f) : f.path).filter(Boolean);
