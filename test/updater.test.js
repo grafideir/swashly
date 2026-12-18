@@ -22,9 +22,11 @@ function yml({ version = NEWER, sha512 = SHA512 } = {}) {
 // Her test kendi sunucusunu açar; gelen istekler ctx.requests'e yazılır.
 function server(ctx, route) {
   ctx.requests = [];
+  ctx.times = [];
   return new Promise(resolve => {
     ctx.server = http.createServer((req, res) => {
       ctx.requests.push(req.url);
+      ctx.times.push(Date.now());
       const r = route(req.url);
       if (!r) { res.writeHead(404); res.end(); return; }
       res.writeHead(200, { 'Content-Type': r.type || 'application/octet-stream', 'Content-Length': r.body.length });
@@ -109,7 +111,8 @@ module.exports = [
           await h.until(() => /Yeni sürüm/.test(h.shown('#updateCard')), 20000);
           document.querySelector('#updateCard [data-u="download"]').click();
           await h.until(async () => ['error', 'downloaded'].includes((await window.api.updateStatus()).state), 30000);
-          return { status: await window.api.updateStatus(), card: h.shown('#updateCard'), toast: document.querySelector('#toast').innerText };
+          const toast = await h.until(() => h.shown('#toast'), 5000);
+          return { status: await window.api.updateStatus(), card: h.shown('#updateCard'), toast: toast || '' };
         }
       }
     ],
@@ -118,6 +121,7 @@ module.exports = [
       t.equal(a.status && a.status.state, 'error', `indirme reddedildi (${JSON.stringify(a.status)})`);
       t.ok(!/Güncelleme hazır/.test(a.card || ''), 'kurulmaya hazır görünmüyor');
       t.ok(/sha512|checksum/i.test((a.status && a.status.message) || ''), `neden: sağlama tutmadı (${a.status && a.status.message})`);
+      t.ok(/indirilemedi.*doğrulanamadı/.test(a.toast || ''), `kullanıcıya söylendi (${a.toast})`);
     }
   },
   {
@@ -170,6 +174,31 @@ module.exports = [
     }
   },
   {
+    name: 'güncelleme: taşınabilir sürüm yalnızca haber verir',
+    timeout: 60,
+    async prepare(ctx) { await server(ctx, feedRoute({ yml: yml() })); ctx.config.portable = true; },
+    cleanup,
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          const shown = await h.until(() => /Yeni sürüm/.test(h.shown('#updateCard')) && h.shown('#updateCard'), 20000);
+          const refused = await window.api.updateDownload();
+          await h.sleep(1500);
+          return { shown: shown || '', hasDownload: !!document.querySelector('#updateCard [data-u="download"]'), hasPage: !!document.querySelector('#updateCard [data-u="page"]'), refused, status: await window.api.updateStatus() };
+        }
+      }
+    ],
+    check(r, t, ctx) {
+      const a = t.step(r, 0, 'taşınabilir');
+      t.ok(/İndirme sayfası/.test(a.shown) && a.shown.includes(NEWER), `yeni sürüm bildirildi (${a.shown})`);
+      t.ok(!a.hasDownload && a.hasPage, 'İndir düğmesi yok, indirme sayfası düğmesi var');
+      t.equal(a.refused, false, 'indirme isteği reddedildi');
+      t.equal(a.status && a.status.state, 'available', 'durum değişmedi');
+      t.ok(!ctx.requests.some(u => u.includes('-setup.exe')), 'kurulum dosyası indirilmedi');
+    }
+  },
+  {
     name: 'güncelleme: ayar kapalıyken sunucuya hiç gidilmez',
     timeout: 60,
     async prepare(ctx) {
@@ -178,21 +207,27 @@ module.exports = [
     },
     cleanup,
     steps: [
-      { js: async (v, h) => { await h.booted(); await h.sleep(3000); return { status: await window.api.updateStatus(), card: h.shown('#updateCard') }; } },
+      { js: async (v, h) => { await h.booted(); await h.sleep(3000); return { at: Date.now(), status: await window.api.updateStatus(), card: h.shown('#updateCard') }; } },
       {
         // Ayar yeniden açılınca denetim başlar.
         js: async (v, h) => {
           document.querySelector('.rail-btn[data-page="settings"]').click();
           const box = await h.until(() => document.querySelector('#sUpdAuto'));
-          return { checked: box.checked };
+          const was = box.checked;
+          box.click();
+          const shown = await h.until(() => /Yeni sürüm/.test(h.shown('#updateCard')), 10000);
+          return { checked: was, shown: !!shown, saved: (await window.api.init()).state.settings.checkUpdates };
         }
       }
     ],
     check(r, t, ctx) {
       const a = t.step(r, 0, 'kapalı');
-      t.equal(ctx.requests.length, 0, 'hiç istek yapılmadı');
+      t.equal(ctx.times.filter(x => x <= a.at).length, 0, 'kapalıyken hiç istek yapılmadı');
       t.equal(a.card, '', 'kart gösterilmiyor');
-      t.equal(t.step(r, 1, 'ayar').checked, false, 'Ayarlar\'da kutu kapalı görünüyor');
+      const b = t.step(r, 1, 'ayar');
+      t.equal(b.checked, false, 'Ayarlar\'da kutu kapalı görünüyor');
+      t.equal(b.saved, true, 'kutu açılınca ayar kaydedildi');
+      t.ok(b.shown && ctx.requests.length > 0, `ayar açılınca denetim başladı (${ctx.requests.length} istek)`);
     }
   }
 ];

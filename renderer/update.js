@@ -10,7 +10,10 @@ export function initUpdates() {
   api.on('update-status', s => {
     S.update = { ...S.update, ...s };
     if (s.manual && s.state === 'none') toast('GrafideirFontLibrary güncel');
-    if (s.manual && s.state === 'error') toast('Güncelleme denetlenemedi: ' + (s.message || 'bilinmeyen hata'), 6000);
+    if (s.manual && s.state === 'error') {
+      const why = /sha512|checksum/i.test(s.message || '') ? 'indirilen dosya doğrulanamadı, kurulmadı' : (s.message || 'bilinmeyen hata');
+      toast((s.during === 'download' ? 'Güncelleme indirilemedi: ' : 'Güncelleme denetlenemedi: ') + why, 8000);
+    }
     render();
     const line = $('#sUpdState');
     if (line) line.textContent = updateStatusText();

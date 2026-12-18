@@ -204,7 +204,7 @@ async function addFolder(p) {
 // Kurulu sürüm GitHub'daki son yayımlanmış sürümü denetler, onayla indirir ve yeniden
 // başlatınca kurar. İndirilen dosya latest.yml'deki SHA-512 ile doğrulanır. Taslak ve
 // ön sürümler dikkate alınmaz. Taşınabilir sürüm kendini güncelleyemez: yalnızca haber verir.
-const PORTABLE = !!process.env.PORTABLE_EXECUTABLE_DIR;
+const PORTABLE = !!process.env.PORTABLE_EXECUTABLE_DIR || !!(TEST && TEST.portable);
 const RELEASES_URL = 'https://github.com/grafideir/grafideir-font-library/releases/latest';
 const SEMVER = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 let updater = null;
@@ -243,7 +243,11 @@ function getUpdater() {
   autoUpdater.on('update-not-available', () => setUpdate({ state: 'none' }));
   autoUpdater.on('download-progress', p => setUpdate({ state: 'downloading', version: updateState.version, percent: Math.max(0, Math.min(100, Math.round(p.percent || 0))) }));
   autoUpdater.on('update-downloaded', info => setUpdate({ state: 'downloaded', version: version(info) || updateState.version }));
-  autoUpdater.on('error', e => { logError('update', e); setUpdate({ state: 'error', version: updateState.version, message: String((e && e.message) || e).slice(0, 300) }); });
+  autoUpdater.on('error', e => {
+    logError('update', e);
+    const during = updateState.state === 'downloading' ? 'download' : 'check';
+    setUpdate({ state: 'error', during, version: updateState.version, message: String((e && e.message) || e).slice(0, 300) });
+  });
   updater = autoUpdater;
   return updater;
 }
@@ -669,8 +673,12 @@ function registerIpc() {
   handle('update:check', () => checkForUpdates(true));
   handle('update:download', async () => {
     if (PORTABLE || updateState.state !== 'available') return false;
+    updateManual = true; // kullanıcı istedi: indirme hatası mutlaka gösterilir
     setUpdate({ state: 'downloading', version: updateState.version, percent: 0 });
-    try { await getUpdater().downloadUpdate(); return true; } catch (e) { setUpdate({ state: 'error', version: updateState.version, message: String(e.message || e).slice(0, 300) }); return false; }
+    try { await getUpdater().downloadUpdate(); return true; } catch (e) {
+      if (updateState.state !== 'error') setUpdate({ state: 'error', during: 'download', version: updateState.version, message: String(e.message || e).slice(0, 300) });
+      return false;
+    }
   });
   handle('update:install', () => {
     if (updateState.state !== 'downloaded') return false;
