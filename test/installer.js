@@ -24,6 +24,10 @@ const setup = path.resolve(args.find(a => !a.startsWith('--')) || path.join(ROOT
 if (!fs.existsSync(setup)) { console.error('Kurulum dosyası yok: ' + setup + '\nÖnce: npm run dist'); process.exit(1); }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Yolları karşılaştırmadan önce uzun biçime çevir: Windows geçici klasörü kısa "8.3" adıyla
+// (C:\Users\RUNNER~1\...) verebilir, kısayollar ise uzun adı tutar.
+const real = p => { try { return fs.realpathSync.native(p).toLowerCase(); } catch { return path.resolve(p).toLowerCase(); } };
+const samePath = (a, b) => !!a && !!b && real(a) === real(b);
 const ps = cmd => {
   const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; ${cmd}`], { encoding: 'utf8' });
   return (r.stdout || '').trim();
@@ -55,7 +59,7 @@ const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Obj
   console.log(`Kurulum testi: ${path.basename(setup)}\n`);
   if (uninstallEntry()) { console.error(`${NAME} bu bilgisayarda zaten kurulu; test mevcut kurulumu bozmamak için durdu.`); process.exit(1); }
 
-  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gfl-install-')), NAME);
+  const dir = path.join(fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'gfl-install-'))), NAME);
   const exe = path.join(dir, NAME + '.exe');
   const desktop = ps(`[Environment]::GetFolderPath('Desktop')`);
   const startMenu = ps(`[Environment]::GetFolderPath('Programs')`);
@@ -81,11 +85,13 @@ const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Obj
     const entry = uninstallEntry();
     ok(!!entry, `"Uygulamalar" listesine eklendi (${JSON.stringify(entry)})`);
     ok(entry && entry.DisplayVersion === pkg.version, `görünen sürüm ${entry && entry.DisplayVersion}`);
-    ok(entry && path.resolve((entry.InstallLocation || '').replace(/"/g, '')) === path.resolve(dir), `kurulum klasörü doğru kaydedildi (${entry && entry.InstallLocation})`);
+    // Kullanıcı başına kurulumda InstallLocation yazılmaz; klasör kaldırma komutundan okunur.
+    const uninstaller = entry && /"([^"]+)"/.exec(entry.UninstallString || '');
+    ok(uninstaller && samePath(path.dirname(uninstaller[1]), dir), `kaldırma komutu kurulum klasörünü gösteriyor (${entry && entry.UninstallString})`);
 
     // 4. Kısayollar
-    ok(path.resolve(shortcutTarget(lnkStart) || '.') === exe, `Başlat menüsü kısayolu uygulamayı gösteriyor (${lnkStart} → ${shortcutTarget(lnkStart) || 'yok'})`);
-    ok(path.resolve(shortcutTarget(lnkDesktop) || '.') === exe, `masaüstü kısayolu uygulamayı gösteriyor (${lnkDesktop} → ${shortcutTarget(lnkDesktop) || 'yok'})`);
+    ok(samePath(shortcutTarget(lnkStart), exe), `Başlat menüsü kısayolu uygulamayı gösteriyor (${lnkStart} → ${shortcutTarget(lnkStart) || 'yok'})`);
+    ok(samePath(shortcutTarget(lnkDesktop), exe), `masaüstü kısayolu uygulamayı gösteriyor (${lnkDesktop} → ${shortcutTarget(lnkDesktop) || 'yok'})`);
 
     // 5. Uygulama açılıyor mu? (init çalışınca scan-cache.json yazılır)
     const cache = path.join(userData, 'scan-cache.json');
