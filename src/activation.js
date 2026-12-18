@@ -1,6 +1,10 @@
 // Windows font aktivasyonu: kurulum yapmadan AddFontResourceExW ile yükler.
 // Yüklenen fontlar oturum boyunca tüm uygulamalarca görülür; uygulama açılışta
 // aktif listeyi yeniden yükler.
+//
+// Windows her genel (public) font ekleme/kaldırma işlemini sıraya koyar ve bir işlem
+// ~0,5 sn sürebilir. Bu yüzden çağrılar koffi'nin arka plan iş parçacığında (async)
+// yapılır: ana süreç donmaz, arayüz yanıt vermeye devam eder.
 const path = require('path');
 
 let api = null;
@@ -25,6 +29,20 @@ function init() {
   return api;
 }
 
+const call = (fn, ...args) => new Promise((resolve, reject) => fn.async(...args, (err, r) => (err ? reject(err) : resolve(r))));
+
+// Windows'un kendi font klasörleri: buradaki dosyalar zaten kurulu. Bunları kaldırmak
+// sistemin kendi kaydını oturum boyunca silebilir, bu yüzden hiç dokunulmaz.
+const SYSTEM_DIRS = [
+  path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts'),
+  process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft', 'Windows', 'Fonts') : null
+].filter(Boolean).map(d => path.resolve(d).toLowerCase() + path.sep);
+
+function isSystemFont(file) {
+  const p = path.resolve(file).toLowerCase();
+  return SYSTEM_DIRS.some(d => p.startsWith(d));
+}
+
 const loaded = new Set();
 
 function broadcast() {
@@ -38,23 +56,25 @@ function broadcast() {
   }, 250);
 }
 
-function activate(file) {
+async function activate(file) {
   const a = init();
   if (!a) return false;
   const key = path.resolve(file);
+  if (isSystemFont(key)) return true; // zaten kurulu
   if (loaded.has(key)) return true;
-  const n = a.add(key, 0, null);
+  const n = await call(a.add, key, 0, null);
   if (n > 0) { loaded.add(key); broadcast(); return true; }
   return false;
 }
 
-function deactivate(file) {
+async function deactivate(file) {
   const a = init();
   if (!a) return false;
   const key = path.resolve(file);
+  if (isSystemFont(key)) return false;
   // Önceki oturumlardan kalan referansları da temizle.
   let guard = 0;
-  while (guard++ < 16 && a.remove(key, 0, null)) { /* refcount düşür */ }
+  while (guard++ < 16 && await call(a.remove, key, 0, null)) { /* refcount düşür */ }
   loaded.delete(key);
   broadcast();
   return true;
@@ -62,4 +82,4 @@ function deactivate(file) {
 
 function isAvailable() { return !!init(); }
 
-module.exports = { activate, deactivate, isAvailable };
+module.exports = { activate, deactivate, isAvailable, isSystemFont };

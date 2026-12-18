@@ -1,30 +1,47 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { pathToFileURL } = require('url');
+const { pathToFileURL, fileURLToPath } = require('url');
 const { Store } = require('./src/store');
 const { Google } = require('./src/google');
 const scanner = require('./src/scanner');
 const activation = require('./src/activation');
+const sanitize = require('./src/sanitize');
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'fontfile',
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
 }]);
 
-// Test kancası: ayrı veri klasörü ve betikli ekran görüntüleri
-const TEST = process.env.GFL_TEST ? JSON.parse(process.env.GFL_TEST) : null;
+// Test kancası: yalnızca geliştirme sırasında (paketlenmiş uygulamada kapalı).
+const TEST = !app.isPackaged && process.env.GFL_TEST ? JSON.parse(process.env.GFL_TEST) : null;
 if (TEST && TEST.userData) app.setPath('userData', TEST.userData);
 
 if (!TEST && !app.requestSingleInstanceLock()) app.quit();
 
 const userDir = app.getPath('userData');
-const store = new Store(path.join(userDir, 'library.json'), {
+const INDEX_FILE = path.join(__dirname, 'renderer', 'index.html');
+const FONT_EXT = new Set(['.ttf', '.otf', '.ttc', '.otc']);
+
+// ---------- Hata günlüğü ----------
+const logFile = path.join(userDir, 'error.log');
+function logError(where, e) {
+  console.error(`[${where}]`, e);
+  try {
+    fs.mkdirSync(userDir, { recursive: true });
+    if (fs.existsSync(logFile) && fs.statSync(logFile).size > 1024 * 1024) fs.renameSync(logFile, logFile + '.old');
+    fs.appendFileSync(logFile, `${new Date().toISOString()} [${where}] ${(e && e.stack) || e}\n`);
+  } catch { /* günlük yazılamıyorsa yapılacak bir şey yok */ }
+}
+process.on('uncaughtException', e => logError('uncaught', e));
+process.on('unhandledRejection', e => logError('rejection', e));
+
+const DEFAULTS = {
   folders: [],          // [{id, path}]
   active: [],           // font id'leri
   favorites: [],
   recent: [],           // [{id, t}]
-  collections: [],      // [{id, name, fonts: [], open}]
+  collections: [],      // [{id, name, fonts: []}]
   tags: {},             // { family-key: [tag] }
   providers: { google: true },
   settings: {
@@ -32,11 +49,20 @@ const store = new Store(path.join(userDir, 'library.json'), {
     view: 'list', align: 'left', invert: false, color: '', bg: '', sort: 'az',
     sidebar: true, syncFolder: '', watchFolder: '', autoActivate: true, sectionsClosed: {}
   }
+};
+const store = new Store(path.join(userDir, 'library.json'), DEFAULTS, {
+  normalize: sanitize.libraryState,
+  onError: e => { logError('store', e); send('notice', 'Ayarlar kaydedilemedi: ' + e.message); }
 });
+
 const scanCachePath = path.join(userDir, 'scan-cache.json');
 let scanCache = {};
 try { scanCache = JSON.parse(fs.readFileSync(scanCachePath, 'utf8')); } catch { /* */ }
-const saveScanCache = () => fs.writeFile(scanCachePath, JSON.stringify(scanCache), () => {});
+if (!sanitize.isObj(scanCache)) scanCache = {};
+const saveScanCache = () => {
+  const tmp = scanCachePath + '.tmp';
+  fs.writeFile(tmp, JSON.stringify(scanCache), err => { if (!err) fs.rename(tmp, scanCachePath, () => {}); });
+};
 
 const google = new Google(userDir);
 let win = null;
@@ -44,6 +70,7 @@ let localFonts = [];   // tüm yerel yüzler
 let googleFonts = [];
 const fontIndex = new Map();
 const allowedFiles = new Set();
+const pickedFolders = new Set(); // kullanıcının iletişim kutusunda seçtiği klasörler
 
 function reindex() {
   fontIndex.clear();
@@ -54,7 +81,24 @@ function reindex() {
 
 const send = (ch, ...a) => { if (win && !win.isDestroyed()) win.webContents.send(ch, ...a); };
 
+// dir içinde mi? (önek karşılaştırması değil: "google" ile "google-meta.json" karışmasın)
+function within(dir, file) {
+  const rel = path.relative(path.resolve(dir), path.resolve(file));
+  return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+const isStrArray = (v, max) => Array.isArray(v) && v.length <= max && v.every(x => typeof x === 'string' && x.length < 4096);
+
 // ---------- Aktivasyon ----------
+// Tüm aktivasyon işlemleri tek sırada çalışır: aynı anda gelen istekler birbirinin
+// sonucunu ezmez ve Windows'a paralel çağrı gitmez.
+let chain = Promise.resolve();
+function exclusive(fn) {
+  const p = chain.then(fn, fn);
+  chain = p.catch(() => {});
+  return p;
+}
+
 async function fileForFont(f, download = true) {
   if (f.source === 'local') return f.path;
   if (f.source === 'google') {
@@ -66,63 +110,80 @@ async function fileForFont(f, download = true) {
   return null;
 }
 
-async function setActive(ids, on) {
-  const active = new Set(store.get('active'));
-  const errors = [];
-  let done = 0;
-  for (const id of ids) {
-    const f = fontIndex.get(id);
-    if (!f) continue;
-    try {
-      if (on) {
-        const file = await fileForFont(f);
-        if (file && activation.activate(file)) active.add(id);
-        else errors.push(f.fullName);
-      } else {
-        // Aynı dosyayı paylaşan diğer aktif yüzler varsa (TTC) dosyayı bırakma.
-        active.delete(id);
-        const file = await fileForFont(f, false);
-        if (file) {
-          const shared = f.source === 'local' && [...active].some(a => fontIndex.get(a)?.path === f.path);
-          if (!shared) activation.deactivate(file);
+function setActive(ids, on) {
+  return exclusive(async () => {
+    const active = new Set(store.get('active'));
+    const errors = [];
+    let done = 0;
+    for (const id of ids) {
+      const f = fontIndex.get(id);
+      done++;
+      if (!f) continue;
+      try {
+        if (on) {
+          const file = await fileForFont(f);
+          if (file && activation.isSystemFont(file)) errors.push(f.fullName + ' (Windows\'ta zaten kurulu)');
+          else if (file && await activation.activate(file)) active.add(id);
+          else errors.push(f.fullName);
+        } else {
+          // Aynı dosyayı paylaşan diğer aktif yüzler varsa (TTC) dosyayı bırakma.
+          active.delete(id);
+          const file = await fileForFont(f, false);
+          if (file) {
+            const shared = f.source === 'local' && [...active].some(a => fontIndex.get(a)?.path === f.path);
+            if (!shared) await activation.deactivate(file);
+          }
         }
-      }
-    } catch (e) { errors.push(f.fullName + ': ' + e.message); }
-    done++;
-    if (ids.length > 3 && done % 3 === 0) send('progress', { label: on ? 'Etkinleştiriliyor' : 'Devre dışı', done, total: ids.length });
-  }
-  send('progress', null);
-  store.set('active', [...active]);
-  if (on) {
-    const now = Date.now();
-    const recent = store.get('recent').filter(r => !ids.includes(r.id));
-    store.set('recent', [...ids.map(id => ({ id, t: now })), ...recent].slice(0, 100));
-  }
-  return { active: store.get('active'), recent: store.get('recent'), errors };
+      } catch (e) { errors.push(f.fullName + ': ' + e.message); }
+      if (ids.length > 1) send('progress', { label: on ? 'Etkinleştiriliyor' : 'Devre dışı bırakılıyor', done, total: ids.length });
+    }
+    send('progress', null);
+    store.set('active', [...active]);
+    if (on) {
+      const now = Date.now();
+      const set = new Set(ids);
+      const recent = store.get('recent').filter(r => !set.has(r.id));
+      store.set('recent', [...ids.filter(id => active.has(id)).map(id => ({ id, t: now })), ...recent].slice(0, 100));
+    }
+    return { active: store.get('active'), recent: store.get('recent'), errors };
+  });
 }
 
-async function restoreActive() {
-  const keep = [];
-  for (const id of store.get('active')) {
-    const f = fontIndex.get(id);
-    if (!f) { keep.push(id); continue; } // klasör geçici olarak yoksa koru
-    try {
-      const file = await fileForFont(f, false);
-      if (file && fs.existsSync(file) && activation.activate(file)) keep.push(id);
-    } catch { /* */ }
-  }
-  store.set('active', keep);
+// Açılışta önceki oturumun aktif fontlarını arka planda yeniden yükler.
+function restoreActive() {
+  return exclusive(async () => {
+    const keep = [];
+    const list = store.get('active');
+    let done = 0;
+    for (const id of list) {
+      done++;
+      const f = fontIndex.get(id);
+      if (!f) { keep.push(id); continue; } // klasör geçici olarak yoksa koru
+      try {
+        const file = await fileForFont(f, false);
+        if (file && fs.existsSync(file) && !activation.isSystemFont(file) && await activation.activate(file)) keep.push(id);
+      } catch (e) { logError('restore', e); }
+      if (list.length > 5 && done % 5 === 0) send('progress', { label: 'Etkin fontlar yükleniyor', done, total: list.length });
+    }
+    send('progress', null);
+    store.set('active', keep);
+    send('active-sync', { active: keep, recent: store.get('recent') });
+  });
 }
 
 // ---------- Tarama ----------
 async function scanAll() {
   const all = [];
+  const seen = new Set();
   for (const folder of store.get('folders')) {
-    send('progress', { label: 'Taranıyor: ' + path.basename(folder.path), done: 0, total: 1 });
-    const fonts = await scanner.scanFolder(folder, scanCache, (d, t) =>
-      send('progress', { label: 'Taranıyor: ' + path.basename(folder.path), done: d, total: t }));
-    all.push(...fonts);
+    const label = 'Taranıyor: ' + path.basename(folder.path);
+    send('progress', { label, done: 0, total: 1 });
+    try {
+      const fonts = await scanner.scanFolder(folder, scanCache, (d, t) => send('progress', { label, done: d, total: t }), seen);
+      all.push(...fonts);
+    } catch (e) { logError('scan', e); }
   }
+  for (const k of Object.keys(scanCache)) if (!seen.has(k)) delete scanCache[k];
   send('progress', null);
   localFonts = all;
   saveScanCache();
@@ -130,10 +191,11 @@ async function scanAll() {
 }
 
 async function addFolder(p) {
+  if (typeof p !== 'string' || !path.isAbsolute(p)) return false;
   const folders = store.get('folders');
   const norm = path.resolve(p);
-  if (folders.some(f => path.resolve(f.path) === norm)) return false;
-  folders.push({ id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), path: norm });
+  if (folders.some(f => path.resolve(f.path).toLowerCase() === norm.toLowerCase())) return false;
+  folders.push({ id: sanitize.newId('f'), path: norm });
   store.set('folders', folders);
   return true;
 }
@@ -143,16 +205,17 @@ function snapshot() {
     fonts: [...googleFonts, ...localFonts],
     state: store.data,
     activationAvailable: activation.isAvailable(),
-    downloaded: googleFonts.filter(f => google.isDownloaded(f.family, f.variant)).map(f => f.id)
+    downloaded: googleFonts.filter(f => google.isDownloaded(f.family, f.variant)).map(f => f.id),
+    notice: store.recovered ? `Ayar dosyası bozuk olduğu için sıfırlandı. Eski dosya yedeklendi: ${path.basename(store.recovered)}` : null
   };
 }
 
 // ---------- Otomatik aktivasyon ----------
 function compact(s) { return (s || '').replace(/[\s_]/g, '').toLowerCase(); }
 
-function matchDocumentText(text) {
+function buildMatcher() {
   const ps = new Map();      // postscript benzeri ad -> id
-  const fam = new Map();     // aile adı -> ids
+  const fam = new Map();     // aile adı -> yüzler
   for (const f of fontIndex.values()) {
     const keys = [f.psName, f.family.replace(/\s/g, '') + '-' + f.style.replace(/\s/g, '')];
     if (f.style === 'Regular') keys.push(f.family.replace(/\s/g, ''));
@@ -161,14 +224,17 @@ function matchDocumentText(text) {
     if (!fam.has(fk)) fam.set(fk, []);
     fam.get(fk).push(f);
   }
-  const found = new Set();
+  return { ps, fam };
+}
+
+function matchText(text, { ps, fam }, found) {
   const tokenRe = /[A-Za-z][A-Za-z0-9]{2,40}(?:-[A-Za-z0-9]{2,30})?/g;
   let m;
   while ((m = tokenRe.exec(text))) {
     const id = ps.get(m[0].toLowerCase());
     if (id) found.add(id);
   }
-  const ffRe = /font-family\s*[:=]\s*["']?([^;"'>\n]+)/gi;
+  const ffRe = /font-family\s*[:=]\s*["']?([^;"'>\n]{1,300})/gi;
   while ((m = ffRe.exec(text))) {
     for (const name of m[1].split(',')) {
       const list = fam.get(compact(name.replace(/["']/g, '')));
@@ -178,19 +244,50 @@ function matchDocumentText(text) {
       }
     }
   }
+}
+
+// Büyük belgeler (yüzlerce MB'lık PSD) belleğe tek seferde alınmaz: 8 MB'lık
+// parçalar halinde, parça sınırında kalan adları kaçırmamak için örtüşmeli okunur.
+const DOC_CHUNK = 8 * 1024 * 1024;
+const DOC_OVERLAP = 1024;
+const DOC_MAX = 4 * 1024 * 1024 * 1024;
+function stripZeros(buf) {
+  const out = Buffer.allocUnsafe(buf.length);
+  let n = 0;
+  for (let i = 0; i < buf.length; i++) if (buf[i] !== 0) out[n++] = buf[i];
+  return out.subarray(0, n);
+}
+
+async function scanDocument(file) {
+  const matcher = buildMatcher();
+  const found = new Set();
+  const fh = await fs.promises.open(file, 'r');
+  try {
+    const total = Math.min((await fh.stat()).size, DOC_MAX);
+    const buf = Buffer.allocUnsafe(DOC_CHUNK);
+    let pos = 0;
+    let carry = Buffer.alloc(0);
+    while (pos < total) {
+      const { bytesRead } = await fh.read(buf, 0, Math.min(DOC_CHUNK, total - pos), pos);
+      if (!bytesRead) break;
+      pos += bytesRead;
+      const data = Buffer.concat([carry, buf.subarray(0, bytesRead)]);
+      matchText(data.toString('latin1'), matcher, found);
+      // UTF-16 metinleri (ör. PSD katman adları) yakalamak için sıfır baytları çıkar.
+      matchText(stripZeros(data).toString('latin1'), matcher, found);
+      carry = Buffer.from(data.subarray(Math.max(0, data.length - DOC_OVERLAP)));
+      await new Promise(r => setImmediate(r));
+    }
+  } finally {
+    await fh.close();
+  }
   return [...found];
 }
 
-function readDocument(file) {
-  const buf = fs.readFileSync(file);
-  const latin = buf.toString('latin1');
-  // UTF-16 metinleri (ör. PSD) yakalamak için sıfır baytları çıkar.
-  const stripped = Buffer.from(buf.filter(b => b !== 0)).toString('latin1');
-  return latin + '\n' + stripped;
-}
-
 async function autoActivateFile(file) {
-  const ids = matchDocumentText(readDocument(file)).filter(id => !store.get('active').includes(id));
+  const found = await scanDocument(file);
+  const active = new Set(store.get('active'));
+  const ids = found.filter(id => !active.has(id) && !activation.isSystemFont(fontIndex.get(id)?.path || ''));
   if (ids.length) await setActive(ids, true);
   return ids;
 }
@@ -198,23 +295,27 @@ async function autoActivateFile(file) {
 let watcher = null;
 const DOC_EXT = new Set(['.psd', '.psb', '.ai', '.pdf', '.eps', '.svg', '.html', '.htm', '.css', '.idml', '.indd', '.sketch', '.txt', '.json', '.xml']);
 function setupWatcher() {
-  if (watcher) { watcher.close(); watcher = null; }
+  if (watcher) { try { watcher.close(); } catch { /* */ } watcher = null; }
   const dir = store.get('settings').watchFolder;
   if (!dir || !fs.existsSync(dir)) return;
   const pending = new Map();
-  watcher = fs.watch(dir, { recursive: true }, (_ev, name) => {
-    if (!name || !DOC_EXT.has(path.extname(name).toLowerCase())) return;
-    const full = path.join(dir, name);
-    clearTimeout(pending.get(full));
-    pending.set(full, setTimeout(async () => {
-      pending.delete(full);
-      try {
-        if (!fs.existsSync(full)) return;
-        const ids = await autoActivateFile(full);
-        if (ids.length) send('auto-activated', { file: path.basename(full), ids, active: store.get('active'), recent: store.get('recent') });
-      } catch { /* */ }
-    }, 800));
-  });
+  try {
+    watcher = fs.watch(dir, { recursive: true }, (_ev, name) => {
+      if (!name || !DOC_EXT.has(path.extname(name).toLowerCase())) return;
+      const full = path.join(dir, name);
+      clearTimeout(pending.get(full));
+      pending.set(full, setTimeout(async () => {
+        pending.delete(full);
+        try {
+          if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return;
+          const ids = await autoActivateFile(full);
+          if (ids.length) send('auto-activated', { file: path.basename(full), ids, active: store.get('active'), recent: store.get('recent') });
+        } catch (e) { logError('watch', e); }
+      }, 800));
+    });
+    // İzlenen klasör silinirse ya da erişim kaybolursa uygulama çökmesin.
+    watcher.on('error', e => { logError('watch', e); try { watcher.close(); } catch { /* */ } watcher = null; });
+  } catch (e) { logError('watch', e); watcher = null; }
 }
 
 // ---------- Senkronizasyon ----------
@@ -232,7 +333,7 @@ function syncExport() {
   for (const c of store.get('collections')) {
     for (const id of c.fonts) {
       const f = fontIndex.get(id);
-      if (f && f.source === 'local' && !path.resolve(f.path).startsWith(path.resolve(fontsDir))) {
+      if (f && f.source === 'local' && !within(fontsDir, f.path) && !activation.isSystemFont(f.path)) {
         const target = path.join(fontsDir, path.basename(f.path));
         if (!fs.existsSync(target)) { try { fs.copyFileSync(f.path, target); } catch { /* */ } }
       }
@@ -243,59 +344,95 @@ function syncExport() {
     favorites: store.get('favorites').map(toKey).filter(Boolean),
     tags: store.get('tags')
   };
-  fs.writeFileSync(path.join(dir, 'grafideir-sync.json'), JSON.stringify(data, null, 1));
+  const file = path.join(dir, 'grafideir-sync.json');
+  fs.writeFileSync(file + '.tmp', JSON.stringify(data, null, 1));
+  fs.renameSync(file + '.tmp', file);
   return true;
 }
 
+// Senkron klasörü başka kişilerle paylaşılabilir: içeriği güvenilmez veri olarak ele alınır.
 async function syncImport() {
   const dir = store.get('settings').syncFolder;
   if (!dir) return false;
   const file = path.join(dir, 'grafideir-sync.json');
   if (!fs.existsSync(file)) return false;
+  if (fs.statSync(file).size > 20 * 1024 * 1024) throw new Error('senkron dosyası çok büyük');
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!sanitize.isObj(data)) throw new Error('senkron dosyası tanınmadı');
   const fontsDir = path.join(dir, 'fonts');
   if (fs.existsSync(fontsDir) && await addFolder(fontsDir)) await scanAll();
-  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
   const byKey = new Map();
   for (const f of fontIndex.values()) if (!byKey.has(portableKey(f))) byKey.set(portableKey(f), f.id);
   const cols = store.get('collections');
-  for (const c of data.collections || []) {
+  for (const c of sanitize.collections(data.collections)) {
     let target = cols.find(x => x.name === c.name);
-    if (!target) { target = { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: c.name, fonts: [] }; cols.push(target); }
+    if (!target) { target = { id: sanitize.newId('c'), name: c.name, fonts: [] }; cols.push(target); }
     const set = new Set(target.fonts);
     for (const k of c.fonts) { const id = byKey.get(k); if (id) set.add(id); }
     target.fonts = [...set];
   }
   store.set('collections', cols);
   const fav = new Set(store.get('favorites'));
-  for (const k of data.favorites || []) { const id = byKey.get(k); if (id) fav.add(id); }
+  for (const k of sanitize.strArray(data.favorites)) { const id = byKey.get(k); if (id) fav.add(id); }
   store.set('favorites', [...fav]);
-  store.set('tags', Object.assign({}, data.tags || {}, store.get('tags')));
+  store.set('tags', sanitize.tags({ ...sanitize.tags(data.tags), ...store.get('tags') }));
   return true;
 }
 
 // ---------- IPC ----------
+// Yalnızca uygulamanın kendi sayfası IPC çağırabilir. Pencere bir şekilde başka bir
+// adrese giderse (ör. sürüklenen bağlantı) o sayfa hiçbir komut çalıştıramaz.
+function trusted(e) {
+  try {
+    const url = e.senderFrame && e.senderFrame.url;
+    return !!url && !!win && e.sender === win.webContents && path.resolve(fileURLToPath(url.split('#')[0])) === path.resolve(INDEX_FILE);
+  } catch { return false; }
+}
+function handle(ch, fn) {
+  ipcMain.handle(ch, (e, ...a) => {
+    if (!trusted(e)) throw new Error('izin verilmeyen kaynak');
+    return fn(e, ...a);
+  });
+}
+
+const SETTABLE = {
+  settings(v) {
+    const cur = store.get('settings');
+    const next = sanitize.settings(v, DEFAULTS.settings);
+    // Klasör yolları yalnızca kullanıcının iletişim kutusunda seçtiği değerlere değişebilir.
+    for (const k of ['syncFolder', 'watchFolder']) {
+      if (next[k] && next[k] !== cur[k] && !pickedFolders.has(next[k])) next[k] = cur[k];
+    }
+    return next;
+  },
+  collections: v => sanitize.collections(v),
+  favorites: v => sanitize.strArray(v),
+  tags: v => sanitize.tags(v)
+};
+
 function registerIpc() {
-  ipcMain.handle('init', async () => {
+  handle('init', async () => {
     googleFonts = store.get('providers').google !== false ? await google.loadCatalog() : [];
     await scanAll();
-    await restoreActive();
-    try { await syncImport(); } catch { /* */ }
+    try { await syncImport(); } catch (e) { logError('sync', e); }
     setupWatcher();
+    restoreActive().catch(e => logError('restore', e));
     return snapshot();
   });
 
-  ipcMain.handle('provider:toggle', async (_e, name, on) => {
-    const p = store.get('providers'); p[name] = on; store.set('providers', p);
+  handle('provider:toggle', async (_e, name, on) => {
+    if (name !== 'google' || typeof on !== 'boolean') return snapshot();
+    const p = store.get('providers'); p.google = on; store.set('providers', p);
     googleFonts = on ? await google.loadCatalog() : [];
     reindex();
     return snapshot();
   });
-  ipcMain.handle('provider:refresh', async () => {
+  handle('provider:refresh', async () => {
     googleFonts = await google.loadCatalog(true); reindex(); return snapshot();
   });
 
-  ipcMain.handle('folder:add', async (_e, given) => {
-    let paths = given;
+  handle('folder:add', async (_e, given) => {
+    let paths = isStrArray(given, 500) ? given : null;
     if (!paths) {
       const r = await dialog.showOpenDialog(win, { title: 'Font klasörü ekle', properties: ['openDirectory', 'multiSelections'] });
       if (r.canceled) return null;
@@ -303,55 +440,65 @@ function registerIpc() {
     }
     let added = false;
     for (const p of paths) {
-      const stat = fs.existsSync(p) && fs.statSync(p);
-      if (!stat) continue;
-      added = (await addFolder(stat.isDirectory() ? p : path.dirname(p))) || added;
+      try {
+        if (!path.isAbsolute(p)) continue;
+        const stat = fs.statSync(p);
+        added = (await addFolder(stat.isDirectory() ? p : path.dirname(p))) || added;
+      } catch { /* yok */ }
     }
     if (added) await scanAll();
     return snapshot();
   });
-  ipcMain.handle('folder:remove', async (_e, id) => {
+  handle('folder:remove', async (_e, id) => {
+    if (typeof id !== 'string') return snapshot();
     const folder = store.get('folders').find(f => f.id === id);
     if (folder) {
-      const ids = localFonts.filter(f => f.folderId === id).map(f => f.id).filter(x => store.get('active').includes(x));
+      const active = new Set(store.get('active'));
+      const ids = localFonts.filter(f => f.folderId === id && active.has(f.id)).map(f => f.id);
       if (ids.length) await setActive(ids, false);
     }
     store.set('folders', store.get('folders').filter(f => f.id !== id));
     await scanAll();
     return snapshot();
   });
-  ipcMain.handle('folder:rescan', async () => { await scanAll(); return snapshot(); });
+  handle('folder:rescan', async () => { await scanAll(); return snapshot(); });
 
-  ipcMain.handle('activate', (_e, ids, on) => setActive(ids, on));
-  ipcMain.handle('store:set', (_e, key, value) => {
-    store.set(key, value);
-    if (key === 'settings') setupWatcher();
+  handle('activate', (_e, ids, on) => {
+    if (!isStrArray(ids, 50000) || typeof on !== 'boolean') throw new Error('geçersiz istek');
+    return setActive(ids, on);
+  });
+  handle('store:set', (_e, key, value) => {
+    if (!Object.hasOwn(SETTABLE, key)) return false;
+    const before = store.get('settings').watchFolder;
+    store.set(key, SETTABLE[key](value));
+    if (key === 'settings' && store.get('settings').watchFolder !== before) setupWatcher();
     return true;
   });
 
-  ipcMain.handle('font:details', async (_e, id) => {
-    const f = fontIndex.get(id);
+  handle('font:details', async (_e, id) => {
+    const f = typeof id === 'string' && fontIndex.get(id);
     if (!f) return null;
     const file = await fileForFont(f);
     const d = scanner.details(file, f.index || 0);
     return { ...d, file, url: fontUrl(file) };
   });
-  ipcMain.handle('font:url', async (_e, id) => {
-    const f = fontIndex.get(id);
+  handle('font:url', async (_e, id) => {
+    const f = typeof id === 'string' && fontIndex.get(id);
     if (!f) return null;
     return fontUrl(await fileForFont(f));
   });
 
-  ipcMain.handle('glyph:search', async (_e, cps, onlyIds) => {
-    cps = [].concat(cps);
+  handle('glyph:search', async (_e, cps, onlyIds) => {
+    cps = [].concat(cps).filter(n => Number.isInteger(n) && n >= 0 && n <= 0x10ffff).slice(0, 64);
+    if (!cps.length) return [];
     const res = [];
     const seen = new Map();
-    const list = onlyIds ? onlyIds.map(i => fontIndex.get(i)).filter(Boolean) : [...fontIndex.values()];
+    const list = isStrArray(onlyIds, 100000) ? onlyIds.map(i => fontIndex.get(i)).filter(Boolean) : [...fontIndex.values()];
     let n = 0;
     for (const f of list) {
       n++;
       if (n % 40 === 0) { send('progress', { label: 'Glifler aranıyor', done: n, total: list.length }); await new Promise(r => setImmediate(r)); }
-      let file = f.source === 'local' ? f.path : (google.isDownloaded(f.family, f.variant) ? google.fileFor(f.family, f.variant) : null);
+      const file = f.source === 'local' ? f.path : (google.isDownloaded(f.family, f.variant) ? google.fileFor(f.family, f.variant) : null);
       if (!file) continue;
       const key = file + '#' + (f.index || 0);
       if (!seen.has(key)) seen.set(key, scanner.hasChars(file, f.index || 0, cps));
@@ -361,10 +508,12 @@ function registerIpc() {
     return res;
   });
 
-  ipcMain.handle('export:fonts', async (_e, ids, name) => {
+  handle('export:fonts', async (_e, ids, name) => {
+    if (!isStrArray(ids, 50000)) return null;
     const r = await dialog.showOpenDialog(win, { title: 'Dışa aktarılacak klasörü seç', properties: ['openDirectory', 'createDirectory'] });
     if (r.canceled) return null;
-    const dir = path.join(r.filePaths[0], (name || 'GrafideirFontLibrary').replace(/[\\/:*?"<>|]/g, '_'));
+    const safeName = sanitize.cleanStr(typeof name === 'string' ? name : '', 100).replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '') || 'GrafideirFontLibrary';
+    const dir = path.join(r.filePaths[0], safeName);
     fs.mkdirSync(dir, { recursive: true });
     let count = 0;
     for (const id of ids) {
@@ -382,63 +531,81 @@ function registerIpc() {
     return { dir, count };
   });
 
-  ipcMain.handle('export:css', async (_e, css, name) => {
-    const r = await dialog.showSaveDialog(win, { title: 'CSS kaydet', defaultPath: (name || 'fonts') + '.css', filters: [{ name: 'CSS', extensions: ['css'] }] });
+  handle('export:css', async (_e, css, name) => {
+    if (typeof css !== 'string' || css.length > 10 * 1024 * 1024) return null;
+    const base = sanitize.cleanStr(typeof name === 'string' ? name : '', 100).replace(/[\\/:*?"<>|]/g, '_') || 'fonts';
+    const r = await dialog.showSaveDialog(win, { title: 'CSS kaydet', defaultPath: base + '.css', filters: [{ name: 'CSS', extensions: ['css'] }] });
     if (r.canceled) return null;
     fs.writeFileSync(r.filePath, css);
     return r.filePath;
   });
 
-  ipcMain.handle('auto:file', async () => {
+  handle('auto:file', async () => {
     const r = await dialog.showOpenDialog(win, {
       title: 'Belgedeki fontları etkinleştir', properties: ['openFile', 'multiSelections'],
       filters: [{ name: 'Tasarım belgeleri', extensions: [...DOC_EXT].map(e => e.slice(1)) }, { name: 'Tümü', extensions: ['*'] }]
     });
     if (r.canceled) return null;
     const ids = [];
-    for (const f of r.filePaths) ids.push(...await autoActivateFile(f));
+    for (const f of r.filePaths) { try { ids.push(...await autoActivateFile(f)); } catch (e) { logError('auto', e); } }
     return { ids, active: store.get('active'), recent: store.get('recent') };
   });
 
-  ipcMain.handle('auto:paths', async (_e, paths) => {
+  handle('auto:paths', async (_e, paths) => {
     const ids = [];
-    for (const f of paths) { try { if (fs.statSync(f).isFile()) ids.push(...await autoActivateFile(f)); } catch { /* */ } }
+    if (!isStrArray(paths, 500)) return { ids, active: store.get('active'), recent: store.get('recent') };
+    for (const f of paths) {
+      try { if (path.isAbsolute(f) && fs.statSync(f).isFile()) ids.push(...await autoActivateFile(f)); } catch (e) { logError('auto', e); }
+    }
     return { ids, active: store.get('active'), recent: store.get('recent') };
   });
 
-  ipcMain.handle('shell:openPath', (_e, p) => {
-    if (store.get('folders').some(f => path.resolve(f.path) === path.resolve(p))) shell.openPath(p);
+  // Yalnızca kitaplıktaki bir klasörü Gezgin'de açar; dosya (ör. .exe/.cmd) asla çalıştırılmaz.
+  handle('shell:openPath', (_e, p) => {
+    if (typeof p !== 'string') return;
+    const known = store.get('folders').some(f => path.resolve(f.path) === path.resolve(p));
+    try { if (known && fs.statSync(p).isDirectory()) shell.openPath(p); } catch { /* */ }
   });
 
-  ipcMain.handle('pick:folder', async (_e, title) => {
-    const r = await dialog.showOpenDialog(win, { title, properties: ['openDirectory', 'createDirectory'] });
-    return r.canceled ? null : r.filePaths[0];
+  handle('pick:folder', async (_e, title) => {
+    const r = await dialog.showOpenDialog(win, { title: sanitize.cleanStr(String(title || ''), 100) || 'Klasör seç', properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled) return null;
+    pickedFolders.add(r.filePaths[0]);
+    return r.filePaths[0];
   });
 
-  ipcMain.handle('sync:now', async () => {
-    try { await syncImport(); syncExport(); } catch (e) { return { error: e.message }; }
+  handle('sync:now', async () => {
+    try { await syncImport(); syncExport(); } catch (e) { logError('sync', e); return { error: e.message }; }
     return snapshot();
   });
-  ipcMain.handle('sync:export', () => { try { return syncExport(); } catch { return false; } });
+  handle('sync:export', () => { try { return syncExport(); } catch (e) { logError('sync', e); return false; } });
 
-  ipcMain.handle('shell:show', (_e, id) => {
-    const f = fontIndex.get(id);
-    if (f && f.path) shell.showItemInFolder(f.path);
-    else if (f && f.source === 'google') {
+  handle('shell:show', (_e, id) => {
+    const f = typeof id === 'string' && fontIndex.get(id);
+    if (!f) return;
+    if (f.path) shell.showItemInFolder(f.path);
+    else if (f.source === 'google') {
       const file = google.fileFor(f.family, f.variant);
       if (fs.existsSync(file)) shell.showItemInFolder(file);
-      else shell.openExternal('https://fonts.google.com/specimen/' + f.family.replace(/ /g, '+'));
+      else shell.openExternal('https://fonts.google.com/specimen/' + encodeURIComponent(f.family).replace(/%20/g, '+'));
     }
   });
-  ipcMain.handle('shell:open', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
+  handle('shell:open', (_e, url) => openExternalSafe(url));
 
-  ipcMain.on('win', (_e, cmd) => {
-    if (!win) return;
+  ipcMain.on('win', (e, cmd) => {
+    if (!win || !trusted(e)) return;
     if (cmd === 'min') win.minimize();
     else if (cmd === 'max') win.isMaximized() ? win.unmaximize() : win.maximize();
     else if (cmd === 'close') win.close();
-    else if (cmd === 'devtools') win.webContents.toggleDevTools();
+    else if (cmd === 'devtools' && !app.isPackaged) win.webContents.toggleDevTools();
   });
+}
+
+function openExternalSafe(url) {
+  try {
+    const u = new URL(String(url));
+    if (u.protocol === 'https:') shell.openExternal(u.href);
+  } catch { /* geçersiz adres */ }
 }
 
 function fontUrl(file) {
@@ -450,13 +617,28 @@ function createWindow() {
     width: 1400, height: 900, minWidth: 900, minHeight: 560,
     frame: false, backgroundColor: '#141414', show: false,
     icon: path.join(__dirname, 'renderer', 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false }
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      spellcheck: false
+    }
   });
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  const wc = win.webContents;
+  // Uygulama sayfası dışında hiçbir yere gidilmez (sürüklenen bağlantılar, yönlendirmeler).
+  const isIndex = url => { try { return path.resolve(fileURLToPath(url.split('#')[0])) === path.resolve(INDEX_FILE); } catch { return false; } };
+  wc.on('will-navigate', (e, url) => { if (!isIndex(url)) e.preventDefault(); });
+  wc.on('will-redirect', (e, url) => { if (!isIndex(url)) e.preventDefault(); });
+  wc.on('will-attach-webview', e => e.preventDefault());
+  wc.setWindowOpenHandler(({ url }) => { openExternalSafe(url); return { action: 'deny' }; });
+  wc.on('render-process-gone', (_e, d) => logError('renderer', d.reason));
+
+  win.loadFile(INDEX_FILE);
   win.once('ready-to-show', () => win.show());
   win.on('maximize', () => send('maximized', true));
   win.on('unmaximize', () => send('maximized', false));
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   if (TEST) runTest();
 }
 
@@ -481,12 +663,13 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   protocol.handle('fontfile', req => {
-    const p = new URL(req.url).searchParams.get('p') || '';
-    const resolved = path.resolve(p);
-    if (!allowedFiles.has(resolved) && !resolved.startsWith(path.resolve(google.cacheDir))) {
-      return new Response('forbidden', { status: 403 });
-    }
+    let resolved;
+    try { resolved = path.resolve(new URL(req.url).searchParams.get('p') || ''); } catch { return new Response('bad request', { status: 400 }); }
+    const ok = FONT_EXT.has(path.extname(resolved).toLowerCase()) && (allowedFiles.has(resolved) || within(google.cacheDir, resolved));
+    if (!ok) return new Response('forbidden', { status: 403 });
     return net.fetch(pathToFileURL(resolved).toString());
   });
   registerIpc();
