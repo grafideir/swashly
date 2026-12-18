@@ -2,6 +2,10 @@
 const fs = require('fs');
 const path = require('path');
 const fontkit = require('fontkit');
+const { cleanStr } = require('./sanitize');
+
+// Bundan büyük dosyalar font olarak okunmaz (ör. yanlış uzantılı disk görüntüleri).
+const MAX_FONT_FILE = 256 * 1024 * 1024;
 
 const EXT = new Set(['.ttf', '.otf', '.ttc', '.otc']);
 
@@ -18,14 +22,15 @@ function categoryFromPanose(p) {
   return '';
 }
 
-function safeName(f, key) {
-  try { return f.getName(key) || ''; } catch { return ''; }
+function safeName(f, key, max = 200) {
+  try { return cleanStr(f.getName(key) || '', max); } catch { return ''; }
 }
 
 function describeFace(f, file, index, folderId) {
   const os2 = f['OS/2'] || {};
-  const family = safeName(f, 'preferredFamily') || f.familyName || path.basename(file, path.extname(file));
-  const style = safeName(f, 'preferredSubfamily') || f.subfamilyName || 'Regular';
+  const prop = k => { try { return cleanStr(f[k] || ''); } catch { return ''; } };
+  const family = safeName(f, 'preferredFamily') || prop('familyName') || cleanStr(path.basename(file, path.extname(file))) || '?';
+  const style = safeName(f, 'preferredSubfamily') || prop('subfamilyName') || 'Regular';
   let axes = [];
   try { axes = Object.keys(f.variationAxes || {}); } catch { /* */ }
   const ext = path.extname(file).toLowerCase();
@@ -39,8 +44,8 @@ function describeFace(f, file, index, folderId) {
     index,
     family,
     style,
-    fullName: f.fullName || family + ' ' + style,
-    psName: f.postscriptName || '',
+    fullName: prop('fullName') || family + ' ' + style,
+    psName: prop('postscriptName').slice(0, 64),
     weight: os2.usWeightClass || 400,
     italic: /italic|oblique/i.test(style) || (f.italicAngle || 0) !== 0,
     format: ext === '.otf' || ext === '.otc' || isCff ? 'OTF' : 'TTF',
@@ -54,8 +59,14 @@ function describeFace(f, file, index, folderId) {
   };
 }
 
+function openChecked(file) {
+  const st = fs.statSync(file);
+  if (st.size > MAX_FONT_FILE) throw new Error('dosya çok büyük');
+  return fontkit.openSync(file);
+}
+
 function parseFile(file, folderId) {
-  const f = fontkit.openSync(file);
+  const f = openChecked(file);
   if (f.fonts) return f.fonts.map((face, i) => describeFace(face, file, i, folderId));
   return [describeFace(f, file, 0, folderId)];
 }
@@ -71,9 +82,10 @@ async function walk(dir, out) {
 }
 
 // cache: { [path]: { m, s, faces } }
-async function scanFolder(folder, cache, onProgress) {
+async function scanFolder(folder, cache, onProgress, seen) {
   const files = [];
   await walk(folder.path, files);
+  if (seen) files.forEach(x => seen.add(x));
   const fonts = [];
   let i = 0;
   for (const file of files) {
@@ -82,7 +94,7 @@ async function scanFolder(folder, cache, onProgress) {
       const st = await fs.promises.stat(file);
       const c = cache[file];
       let faces;
-      if (c && c.m === st.mtimeMs && c.s === st.size) {
+      if (c && c.m === st.mtimeMs && c.s === st.size && Array.isArray(c.faces)) {
         faces = c.faces.map(x => ({ ...x, folderId: folder.id }));
       } else {
         faces = parseFile(file, folder.id);
@@ -100,7 +112,7 @@ async function scanFolder(folder, cache, onProgress) {
 }
 
 function openFace(file, index) {
-  const f = fontkit.openSync(file);
+  const f = openChecked(file);
   return f.fonts ? f.fonts[index || 0] : f;
 }
 
@@ -110,7 +122,7 @@ function details(file, index) {
   for (const k of ['copyright', 'fontFamily', 'fontSubfamily', 'fullName', 'version', 'postscriptName',
     'trademark', 'manufacturer', 'designer', 'description', 'vendorURL', 'designerURL', 'license', 'licenseURL',
     'preferredFamily', 'preferredSubfamily', 'sampleText']) {
-    const v = safeName(f, k);
+    const v = safeName(f, k, 4000);
     if (v) names[k] = v;
   }
   let axes = {};

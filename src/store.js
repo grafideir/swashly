@@ -1,34 +1,66 @@
 // Basit JSON kalıcılığı (userData içinde).
+// - Bozuk dosya sessizce silinmez: library.json.corrupt-<zaman> olarak yedeklenir.
+// - Okunan veri normalize() ile doğrulanır; yanlış türde değerler açılışı engellemez.
+// - Yazma hataları (salt okunur dosya, OneDrive/antivirüs kilidi) uygulamayı çökertmez.
 const fs = require('fs');
 const path = require('path');
 
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 class Store {
-  constructor(file, defaults) {
+  constructor(file, defaults, { normalize = (raw, d) => ({ ...structuredClone(d), ...raw }), onError = () => {} } = {}) {
     this.file = file;
-    this.data = structuredClone(defaults);
-    try {
-      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-      Object.assign(this.data, raw);
-      for (const k of Object.keys(defaults)) {
-        if (defaults[k] && typeof defaults[k] === 'object' && !Array.isArray(defaults[k])) {
-          this.data[k] = Object.assign(structuredClone(defaults[k]), raw[k] || {});
-        }
-      }
-    } catch { /* ilk çalıştırma */ }
+    this.onError = onError;
     this.timer = null;
+    this.failed = false;
+    let raw = {};
+    if (fs.existsSync(file)) {
+      try {
+        raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+      } catch (e) {
+        const backup = `${file}.corrupt-${Date.now()}`;
+        try { fs.renameSync(file, backup); } catch { /* */ }
+        this.recovered = backup;
+        raw = {};
+      }
+    }
+    try { fs.rmSync(file + '.tmp', { force: true }); } catch { /* */ }
+    this.data = normalize(raw, defaults);
   }
+
   get(k) { return this.data[k]; }
   set(k, v) { this.data[k] = v; this.save(); }
+
   save() {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), 300);
   }
+
   flush() {
     clearTimeout(this.timer);
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.data));
-    fs.renameSync(tmp, this.file);
+    try {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      fs.writeFileSync(tmp, JSON.stringify(this.data));
+      let err = null;
+      for (let i = 0; i < 6; i++) {
+        try { fs.renameSync(tmp, this.file); err = null; break; } catch (e) {
+          err = e;
+          if (!['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) break;
+          sleepSync(50 * (i + 1));
+        }
+      }
+      if (err) throw err;
+      this.failed = false;
+      return true;
+    } catch (e) {
+      try { fs.rmSync(tmp, { force: true }); } catch { /* */ }
+      if (!this.failed) this.onError(e);
+      this.failed = true;
+      return false;
+    }
   }
 }
 
