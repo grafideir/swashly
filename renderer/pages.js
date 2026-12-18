@@ -339,6 +339,10 @@ function fallbackFor(cat) {
   return { Serif: 'serif', Monospace: 'monospace', Handwriting: 'cursive', Display: 'sans-serif' }[cat] || 'sans-serif';
 }
 
+// CSS dizgesi içinde güvenli: tırnak, ters bölü ve satır sonları kaçışlanır.
+const cssStr = v => "'" + String(v).replace(/[\\'"]/g, m => '\\' + m).replace(/[\n\r\f]/g, ' ') + "'";
+const cssUrl = v => encodeURI(v).replace(/[()'"]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+
 export function cssFor(fams) {
   const google = fams.filter(x => x.fam.source === 'google');
   const local = fams.filter(x => x.fam.source !== 'google');
@@ -351,11 +355,11 @@ export function cssFor(fams) {
   }
   for (const x of local) {
     for (const s of x.styles) {
-      const url = 'file:///' + s.path.replace(/\\/g, '/');
-      faces += `@font-face {\n  font-family: '${x.fam.family}';\n  src: local('${s.fullName}'), url('${url}') format('${s.format === 'OTF' ? 'opentype' : 'truetype'}');\n  font-weight: ${s.weight};\n  font-style: ${s.italic ? 'italic' : 'normal'};\n  font-display: swap;\n}\n`;
+      const url = cssUrl('file:///' + s.path.replace(/\\/g, '/'));
+      faces += `@font-face {\n  font-family: ${cssStr(x.fam.family)};\n  src: local(${cssStr(s.fullName)}), url('${url}') format('${s.format === 'OTF' ? 'opentype' : 'truetype'}');\n  font-weight: ${s.weight};\n  font-style: ${s.italic ? 'italic' : 'normal'};\n  font-display: swap;\n}\n`;
     }
   }
-  for (const x of fams) usage += `.${x.fam.family.toLowerCase().replace(/[^a-z0-9]+/g, '-')} {\n  font-family: '${x.fam.family}', ${fallbackFor(x.fam.category)};\n}\n`;
+  for (const x of fams) usage += `.${x.fam.family.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'font'} {\n  font-family: ${cssStr(x.fam.family)}, ${fallbackFor(x.fam.category)};\n}\n`;
   return { link, imp, faces, usage, all: [imp, faces, usage].filter(Boolean).join('\n\n') };
 }
 
