@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('api', {
   autoFile: () => invoke('auto:file'),
   autoPaths: paths => invoke('auto:paths', paths),
   pathForFile: file => webUtils.getPathForFile(file),
+  copyText: text => ipcRenderer.invoke('clipboard:write', text),
   openPath: p => invoke('shell:openPath', p),
   pickFolder: title => invoke('pick:folder', title),
   syncNow: () => invoke('sync:now'),

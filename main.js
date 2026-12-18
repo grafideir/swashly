@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, session, clipboard } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL, fileURLToPath } = require('url');
@@ -591,6 +591,12 @@ function registerIpc() {
     }
   });
   handle('shell:open', (_e, url) => openExternalSafe(url));
+  // Pano yazımı ana süreçte: sandbox ve izin kısıtlamalarından etkilenmez, yalnızca metin.
+  handle('clipboard:write', (_e, text) => {
+    if (typeof text !== 'string' || text.length > 10 * 1024 * 1024) return false;
+    clipboard.writeText(text);
+    return true;
+  });
 
   ipcMain.on('win', (e, cmd) => {
     if (!win || !trusted(e)) return;

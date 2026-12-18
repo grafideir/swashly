@@ -128,5 +128,5 @@ export function confirmDialog(title, text, okLabel = 'Evet') {
 }
 
 export async function copyText(text, msg = 'Panoya kopyalandı') {
-  try { await navigator.clipboard.writeText(text); toast(msg); } catch { toast('Kopyalanamadı'); }
+  try { if (!(await window.api.copyText(String(text)))) throw new Error(); toast(msg); } catch { toast('Kopyalanamadı'); }
 }
