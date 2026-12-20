@@ -32,6 +32,18 @@ module.exports = [
       const en = new Set(t.step(r, 0, 'sözlük').keys || []);
       const missing = allKeys().filter(k => !en.has(k));
       t.ok(missing.length === 0, `her metnin İngilizcesi var (eksik: ${missing.slice(0, 8).join(' | ')})`);
+      // Ana süreç: pencere başlıkları, dosya türleri, tepsi menüsü, bildirimler (src/lang.js)
+      const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+      const mainKeys = new Set();
+      for (const m of main.matchAll(/\bM\(([^()]*?)(?:,|\))/g)) for (const s of m[1].matchAll(/'([^']+)'/g)) mainKeys.add(s[1]);
+      for (const m of main.matchAll(/updatedNotice = \{ s: '([^']+)'/g)) mainKeys.add(m[1]);
+      const { EN: MAIN_EN } = require('../src/lang');
+      const mainMissing = [...mainKeys].filter(k => !(k in MAIN_EN));
+      t.ok(mainKeys.size >= 15, `ana süreç metinleri bulundu (${mainKeys.size})`);
+      t.ok(mainMissing.length === 0, `ana süreç metinlerinin İngilizcesi var (eksik: ${mainMissing.join(' | ')})`);
+      // Ana süreçte M() dışında kalmış Türkçe metin (hata günlüğü ve konsol yazıları hariç)
+      const loose = main.split('\n').filter(l => /'[^']*[çğışöüÇĞİŞÖÜ][^']*'/.test(l) && !/\bM\(|^\s*\/\/|logError|console\.|updatedNotice = |DEFAULTS|require\(/.test(l));
+      t.ok(loose.length === 0, `ana süreçte çevrilmeden gösterilen metin yok (${loose.map(l => l.trim().slice(0, 90)).join(' | ')})`);
     }
   },
   {

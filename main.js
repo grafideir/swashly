@@ -280,7 +280,7 @@ function getUpdater() {
   autoUpdater.on('checking-for-update', () => setUpdate({ state: 'checking' }));
   autoUpdater.on('update-available', info => {
     const v = version(info);
-    setUpdate(v ? { state: 'available', version: v } : { state: 'error', message: 'geçersiz sürüm bilgisi' });
+    setUpdate(v ? { state: 'available', version: v } : { state: 'error', message: M('geçersiz sürüm bilgisi') });
   });
   autoUpdater.on('update-not-available', () => setUpdate({ state: 'none' }));
   autoUpdater.on('download-progress', p => setUpdate({ state: 'downloading', version: updateState.version, percent: Math.max(0, Math.min(100, Math.round(p.percent || 0))) }));
@@ -484,9 +484,9 @@ async function syncImport() {
   const files = [SYNC_FILE, LEGACY_SYNC_FILE].map(n => path.join(dir, n)).filter(f => fs.existsSync(f));
   if (!files.length) return false;
   const all = files.map(file => {
-    if (fs.statSync(file).size > 20 * 1024 * 1024) throw new Error('senkron dosyası çok büyük');
+    if (fs.statSync(file).size > 20 * 1024 * 1024) throw new Error(M('senkron dosyası çok büyük'));
     const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!sanitize.isObj(data)) throw new Error('senkron dosyası tanınmadı');
+    if (!sanitize.isObj(data)) throw new Error(M('senkron dosyası tanınmadı'));
     return data;
   });
   const fontsDir = path.join(dir, 'fonts');
@@ -603,7 +603,7 @@ function registerIpc() {
   handle('folder:rescan', async () => { await scanAll(); return snapshot(); });
 
   handle('activate', (_e, ids, on) => {
-    if (!isStrArray(ids, 50000) || typeof on !== 'boolean') throw new Error('geçersiz istek');
+    if (!isStrArray(ids, 50000) || typeof on !== 'boolean') throw new Error(M('geçersiz istek'));
     return setActive(ids, on);
   });
   handle('store:set', (_e, key, value) => {
