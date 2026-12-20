@@ -55,7 +55,10 @@ export function onStateChange(what) {
 }
 
 export function onPreviewChange() {
-  if (currentPage === 'detail' && detail && detail.tab === 'styles') renderDetailBody();
+  if (currentPage !== 'detail' || !detail) return;
+  // Şelale yeniden çizilmez: metin kutusundaki imleç kaybolmasın, yalnızca satırlar güncellenir.
+  if (detail.tab === 'waterfall') updateWaterfallLines();
+  else if (['styles', 'axes', 'opentype'].includes(detail.tab)) renderDetailBody();
 }
 
 const text = () => S.st.settings.previewText || 'The quick brown fox jumps over the lazy dog.';
@@ -82,7 +85,7 @@ const hasAxesTab = fam => fam.variable && fam.source !== 'google';
 function renderDetail() {
   const page = $('#detailPage');
   const fam = famOf();
-  const tabs = [['styles', t('Stiller')], ...(hasAxesTab(fam) ? [['axes', t('Eksenler')]] : []), ['opentype', 'OpenType'], ['glyphs', t('Glifler')], ['info', t('Bilgi ve lisans')], ['css', 'CSS']];
+  const tabs = [['styles', t('Stiller')], ['waterfall', t('Şelale')], ...(hasAxesTab(fam) ? [['axes', t('Eksenler')]] : []), ['opentype', 'OpenType'], ['glyphs', t('Glifler')], ['info', t('Bilgi ve lisans')], ['css', 'CSS']];
   page.innerHTML = `<div class="page-head" id="dHead"></div>
     <div class="tabs">${tabs.map(([k, l]) =>
       `<button class="tab ${detail.tab === k ? 'active' : ''}" data-tab="${k}">${esc(l)}</button>`).join('')}</div>
@@ -135,6 +138,7 @@ function renderDetailBody() {
   if (detail.tab === 'styles') return renderStyles(body);
   if (detail.tab === 'axes') return renderAxes(body);
   if (detail.tab === 'opentype') return renderOpenType(body);
+  if (detail.tab === 'waterfall') return renderWaterfall(body);
   if (detail.tab === 'glyphs') return renderGlyphs(body);
   if (detail.tab === 'info') return renderInfo(body);
   if (detail.tab === 'css') return renderCssTab(body);
@@ -153,6 +157,15 @@ function renderStyles(body) {
   body.onclick = e => {
     const row = e.target.closest('.style-row');
     if (row && e.target.closest('[data-act="toggle"]')) toggleStyles([S.byId.get(row.dataset.id)]);
+  };
+  // Çift tıklama o stili Şelale'de açar.
+  body.ondblclick = e => {
+    const row = e.target.closest('.style-row');
+    if (!row || !detail || e.target.closest('[data-act]')) return;
+    getSelection().empty();
+    detail.styleId = row.dataset.id;
+    detail.tab = 'waterfall';
+    renderDetail();
   };
   body.oncontextmenu = e => {
     const row = e.target.closest('.style-row');
@@ -283,6 +296,48 @@ async function renderOpenType(body) {
     copyText(`font-family: '${fam.family.replace(/'/g, "\\'")}';\nfont-feature-settings: ${featureSettingsCss(on)};${vars ? `\nfont-variation-settings: ${vars};` : ''}`, t('CSS panoya kopyalandı'));
   };
   apply();
+}
+
+// ---------- Şelale ----------
+// Aynı metin sabit bir dizi boyutta alt alta; renk, satır aralığı, OpenType ve eksen ayarları uygulanır.
+const WATERFALL = [120, 96, 72, 60, 48, 36, 30, 24, 20, 16, 14, 12, 10];
+
+async function renderWaterfall(body) {
+  const fam = famOf();
+  if (!fam.styles.some(s => s.id === detail.styleId)) detail.styleId = fam.rep.id;
+  body.innerHTML = `<div class="glyph-tools wf-tools">${fam.styles.length > 1 ? `<select id="wfStyle">${fam.styles.map(s => `<option value="${esc(s.id)}" ${s.id === detail.styleId ? 'selected' : ''}>${esc(s.style)}</option>`).join('')}</select>` : ''}
+    <input id="wfText" class="wf-text" type="text" spellcheck="false" value="${esc(text())}" placeholder="${esc(t('Önizleme metni'))}"></div>
+    <div id="wfBody"><div style="color:var(--muted)">${esc(t('Okunuyor…'))}</div></div>`;
+  if ($('#wfStyle')) $('#wfStyle').onchange = e => { if (!detail) return; detail.styleId = e.target.value; renderWaterfall(body); };
+  $('#wfText').oninput = e => {
+    S.st.settings.previewText = e.target.value;
+    $('#previewText').value = e.target.value;
+    saveSettings();
+    updateWaterfallLines();
+    ctx.refreshList();
+  };
+  let d;
+  try { d = await loadDetails(detail.styleId); } catch (e) { if ($('#wfBody')) $('#wfBody').textContent = t('Dosya okunamadı: {msg}', { msg: e.message }); return; }
+  if (!body.isConnected || !detail || detail.tab !== 'waterfall') return;
+  if (!d.alias) { $('#wfBody').innerHTML = `<div class="glyph-msg">${esc(t('Bu font önizlenemiyor: dosya tarayıcının font denetiminden geçemedi.'))}</div>`; return; }
+  $('#wfBody').innerHTML = WATERFALL.map(px => `<div class="wf-row"><span class="wf-size">${px} px</span><div class="wf-line" style="font-family:'${d.alias}',sans-serif;font-size:${px}px"></div></div>`).join('');
+  $('#wfBody').dataset.id = d.id;
+  updateWaterfallLines();
+}
+
+function updateWaterfallLines() {
+  const wrap = $('#wfBody');
+  if (!wrap || !wrap.dataset.id) return;
+  const st = S.st.settings;
+  const { features, variations } = appliedSettings(wrap.dataset.id);
+  wrap.style.background = st.bg && !st.invert ? st.bg : '';
+  for (const el of $$('.wf-line', wrap)) {
+    el.textContent = text();
+    el.lang = previewLang(text());
+    el.style.color = st.color || '';
+    el.style.fontFeatureSettings = features;
+    el.style.fontVariationSettings = variations || 'normal';
+  }
 }
 
 // ---------- Glifler ----------

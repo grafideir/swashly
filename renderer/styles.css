@@ -357,3 +357,10 @@ kbd { background: var(--sel); border-radius: 4px; padding: 1px 6px; font: 12px C
 .ot-card .ot-sample { overflow: hidden; text-overflow: ellipsis; }
 .ot-card .ot-sample.off { opacity: .5; }
 .ot-card .ar { flex: none; color: var(--dim); font: 12px "Segoe UI", sans-serif; }
+
+/* Şelale */
+.wf-tools .wf-text { flex: 1; min-width: 160px; height: 30px; background: var(--raised); border: 0; border-radius: 6px; padding: 0 10px; outline: 0; color: var(--text); font: inherit; }
+#wfBody { border-radius: 8px; }
+.wf-row { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: baseline; gap: 12px; padding: 2px 0; }
+.wf-size { color: var(--dim); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
+.wf-line { color: var(--preview); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }

@@ -12,7 +12,7 @@ const readLib = ctx => JSON.parse(fs.readFileSync(path.join(ctx.userData, 'libra
 // önizlemeleri, glif listeleri, dosya yolları ve dil seçicideki "Türkçe" sayılmaz.
 const SCAN = `(root => {
   const c = root.cloneNode(true);
-  c.querySelectorAll('.preview, .axis-preview, .ot-sample, .ot-preview, .glyph-grid, .glyph-inspect, .info-grid dd, code, pre, .path, #sLang, #gsQuick, #print, option').forEach(e => e.remove());
+  c.querySelectorAll('.preview, .axis-preview, .ot-sample, .ot-preview, .wf-line, .glyph-grid, .glyph-inspect, .info-grid dd, code, pre, .path, #sLang, #gsQuick, #print, option').forEach(e => e.remove());
   const hits = [];
   const walk = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) { const s = walk.currentNode.nodeValue.trim(); if (/[çğışöüÇĞİŞÖÜ]/.test(s)) hits.push(s.slice(0, 80)); }
@@ -69,7 +69,7 @@ module.exports = [
           await page('settings'); await page('glyphs'); await page('auto');
           document.querySelector('.rail-btn[data-page="fonts"]').click();
           document.querySelector('.fam').click();
-          for (const tab of ['styles', 'opentype', 'glyphs', 'info', 'css']) {
+          for (const tab of ['styles', 'waterfall', 'opentype', 'glyphs', 'info', 'css']) {
             document.querySelector('.tab[data-tab="' + tab + '"]').click();
             await new Promise(r => setTimeout(r, 900));
             out.hits['detail-' + tab] = scan(document.getElementById('app'));
@@ -349,6 +349,68 @@ module.exports = [
       t.ok(o.cardOn, 'kern kartı başta açık görünüyor');
       t.ok(o.kernOff, 'kern kartı kapatılabildi');
       t.ok(/"kern" 0/.test(o.after || '') && /"onum"(?: 1)?(?:,|$)/.test(o.after || ''), 'kartlar önizlemeyi değiştirdi (' + o.before + ' → ' + o.after + ')');
+    }
+  },
+  {
+    name: 'Şelale sekmesi',
+    timeout: 90,
+    prepare(ctx) {
+      const dir = path.join(ctx.dir, 'wf');
+      fs.mkdirSync(dir);
+      for (const n of ['arial.ttf', 'arialbd.ttf']) fs.copyFileSync(path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts', n), path.join(dir, n));
+      ctx.writeLibrary({ folders: [{ id: 'f1', path: dir }] });
+    },
+    steps: [{
+      js: async (v, h) => {
+        await h.booted();
+        const st = await import('./state.js');
+        const pages = await import('./pages.js');
+        const fam = st.S.families.find(f => f.family === 'Arial');
+        if (!fam) return { fam: null };
+        pages.openDetail(fam.key);
+        const tabs = [...document.querySelectorAll('.tab')].map(e => e.dataset.tab);
+        document.querySelector('.tab[data-tab="waterfall"]').click();
+        await h.until(() => document.querySelectorAll('.wf-line').length, 20000);
+        const lines = [...document.querySelectorAll('.wf-line')];
+        const sizes = lines.map(e => parseFloat(getComputedStyle(e).fontSize));
+        const labels = [...document.querySelectorAll('.wf-size')].map(e => e.textContent.trim());
+        const box = document.getElementById('wfText');
+        box.focus();
+        box.value = 'Merhaba şelale';
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        await h.sleep(400);
+        const focused = document.activeElement && document.activeElement.id;
+        const lineText = document.querySelector('.wf-line').textContent;
+        const toolbar = document.getElementById('previewText').value;
+        document.querySelector('.tab[data-tab="opentype"]').click();
+        await h.until(() => document.querySelector('.ot-card[data-tag="onum"]'), 20000);
+        document.querySelector('.ot-card[data-tag="onum"]').click();
+        document.querySelector('.tab[data-tab="waterfall"]').click();
+        await h.until(() => document.querySelector('.wf-line'), 20000);
+        const wfFeatures = getComputedStyle(document.querySelector('.wf-line')).fontFeatureSettings;
+        document.querySelector('.tab[data-tab="styles"]').click();
+        const second = document.querySelectorAll('.style-row')[1];
+        second.querySelector('.preview').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        await h.until(() => document.getElementById('wfStyle'), 5000);
+        return {
+          tabs, sizes, labels, focused, lineText, toolbar, wfFeatures, secondId: second.dataset.id,
+          activeTab: document.querySelector('.tab.active') && document.querySelector('.tab.active').dataset.tab,
+          wfStyle: document.getElementById('wfStyle') && document.getElementById('wfStyle').value
+        };
+      }
+    }, { wait: 700, js: () => true }],
+    check(r, t, ctx) {
+      const o = t.step(r, 0, 'Şelale');
+      t.equal((o.tabs || []).join(), 'styles,waterfall,opentype,glyphs,info,css', 'sekme sırası');
+      t.equal((o.sizes || []).join(), '120,96,72,60,48,36,30,24,20,16,14,12,10', 'Şelale boyutları');
+      t.equal((o.labels || [])[2], '72 px', 'boyut etiketi');
+      t.equal(o.focused, 'wfText', 'yazarken metin kutusundaki imleç kaybolmadı');
+      t.equal(o.lineText, 'Merhaba şelale', 'satırlar yazılan metni gösteriyor');
+      t.equal(o.toolbar, 'Merhaba şelale', 'araç çubuğundaki önizleme metni de değişti');
+      t.ok(/"onum"(?: 1)?(?:,|$)/.test(o.wfFeatures || ''), 'OpenType seçimi Şelale\'de uygulandı (' + o.wfFeatures + ')');
+      t.equal(o.activeTab, 'waterfall', 'stile çift tıklama Şelale\'yi açtı');
+      t.equal(o.wfStyle, o.secondId, 'çift tıklanan stil seçili');
+      t.equal(readLib(ctx).settings.previewText, 'Merhaba şelale', 'önizleme metni kaydedildi');
     }
   }
 ];

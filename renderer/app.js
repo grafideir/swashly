@@ -57,7 +57,7 @@ function reload(snap) {
   layoutList(true);
   pages.refresh();
 }
-pages.init({ reload, refreshAll: () => { renderSidebar(); layoutList(true); }, openDetail: key => pages.openDetail(key), showFontsPage });
+pages.init({ reload, refreshAll: () => { renderSidebar(); layoutList(true); }, refreshList: () => layoutList(true), openDetail: key => pages.openDetail(key), showFontsPage });
 
 onChange(what => {
   renderSidebar();

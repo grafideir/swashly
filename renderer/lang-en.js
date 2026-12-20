@@ -466,5 +466,7 @@ export const EN = {
   'Harf biçimleri ve stil takımları': 'Letterforms and stylistic sets',
   'Büyük/küçük harf': 'Capitals',
   'Rakamlar': 'Figures',
-  'Konum (üst/alt simge, kesir)': 'Position (superscript, subscript, fractions)'
+  'Konum (üst/alt simge, kesir)': 'Position (superscript, subscript, fractions)',
+  'Şelale': 'Waterfall',
+  'Önizleme metni': 'Preview text'
 };
