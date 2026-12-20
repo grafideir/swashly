@@ -468,5 +468,6 @@ export const EN = {
   'Rakamlar': 'Figures',
   'Konum (üst/alt simge, kesir)': 'Position (superscript, subscript, fractions)',
   'Şelale': 'Waterfall',
-  'Önizleme metni': 'Preview text'
+  'Önizleme metni': 'Preview text',
+  'Satır aralığı': 'Line height'
 };

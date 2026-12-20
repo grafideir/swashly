@@ -6,7 +6,7 @@ import { S, api, loadSnapshot, onChange, emit, setActive, toggleStyles, stateOf,
 import { requestFace, setWanted, onFaceState } from './fontload.js';
 import * as pages from './pages.js';
 import { initUpdates } from './update.js';
-import { t, translateDom } from './i18n.js';
+import { t, translateDom, LOCALE } from './i18n.js';
 
 const DEFAULT_TEXT = 'The quick brown fox jumps over the lazy dog.';
 const PRESETS = [
@@ -71,6 +71,7 @@ function applySettings() {
   document.body.className = document.body.className.replace(/\btheme-\S+/g, '').replace(/\balign-\S+/g, '').trim();
   document.body.classList.add('theme-' + (st.theme || 'dark'), 'align-' + (st.align || 'left'));
   document.body.classList.toggle('no-sidebar', st.sidebar === false);
+  document.body.style.setProperty('--lh', String(st.lineHeight || 1.25));
   $('#sizeSlider').value = st.size;
   $('#sizeLabel').textContent = st.size + 'px';
   updateSliderFill();
@@ -325,7 +326,7 @@ $('#sizeSlider').addEventListener('input', e => {
   sizeFrame = requestAnimationFrame(() => { sizeFrame = 0; layoutList(true); pages.onPreviewChange(); });
 });
 $('#resetBtn').onclick = () => {
-  Object.assign(S.st.settings, { size: 42, previewText: DEFAULT_TEXT, align: 'left', invert: false, color: '', bg: '' });
+  Object.assign(S.st.settings, { size: 42, previewText: DEFAULT_TEXT, align: 'left', invert: false, color: '', bg: '', lineHeight: 1.25 });
   saveSettings(); applySettings(); layoutList(true); pages.onPreviewChange();
 };
 $('#previewText').addEventListener('input', debounce(e => {
@@ -341,6 +342,8 @@ $('#presetBtn').onclick = e => {
   } })), r.right - 320, r.bottom + 6);
 };
 
+// Satır aralığı: arayüz dilinin ondalık ayırıcısıyla, iki basamak (1,25 / 1.25).
+const fmtLh = v => Number(v).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const COLORS = ['', '#ffffff', '#dcdcdc', '#9a9a9a', '#111111', '#ff5c5c', '#ffb340', '#ffe14d', '#3fd06b', '#4cc4ff', '#5b8cff', '#b06bff', '#ff6bd5'];
 const BGS = ['', '#000000', '#161616', '#2a2a2a', '#ffffff', '#f6f1e6', '#1c2541', '#2d1b33', '#12291b'];
 $('#colorBtn').onclick = e => {
@@ -350,7 +353,8 @@ $('#colorBtn').onclick = e => {
     <h4>${t('Metin rengi')}</h4><div class="swatches">${sw(COLORS, st.color, 'c')}</div>
     <div class="row2">${t('Özel:')} <input type="color" id="pcCustom" value="${st.color || '#dcdcdc'}"></div>
     <h4>${t('Arka plan')}</h4><div class="swatches">${sw(BGS, st.bg, 'b')}</div>
-    <div class="row2">${t('Özel:')} <input type="color" id="pbCustom" value="${st.bg || '#161616'}"></div>`, pop => {
+    <div class="row2">${t('Özel:')} <input type="color" id="pbCustom" value="${st.bg || '#161616'}"></div>
+    <h4>${t('Satır aralığı')}</h4><div class="row2"><input type="range" id="plh" min="0.8" max="2" step="0.05" value="${st.lineHeight || 1.25}"><span id="plhVal">${fmtLh(st.lineHeight || 1.25)}</span></div>`, pop => {
     const apply = () => { saveSettings(); applySettings(); layoutList(true); pages.onPreviewChange(); };
     pop.onclick = ev => {
       const c = ev.target.closest('[data-c]'), b = ev.target.closest('[data-b]');
@@ -359,6 +363,7 @@ $('#colorBtn').onclick = e => {
     };
     $('#pcCustom', pop).oninput = ev => { st.color = ev.target.value; apply(); };
     $('#pbCustom', pop).oninput = ev => { st.bg = ev.target.value; st.invert = false; apply(); };
+    $('#plh', pop).oninput = ev => { st.lineHeight = +ev.target.value; $('#plhVal', pop).textContent = fmtLh(st.lineHeight); apply(); };
   });
 };
 
@@ -469,17 +474,18 @@ export function layoutList(rebuild) {
   lastFams = visibleFamilies();
   const st = S.st.settings;
   const size = st.size;
+  const lh = st.lineHeight || 1.25;
   const width = list.clientWidth;
   if (st.view === 'grid') {
     const target = Math.max(230, Math.min(620, size * 6.2));
     const inner = width - geo.pad * 2;
     const cols = Math.max(1, Math.floor((inner + geo.gap) / (target + geo.gap)));
     const cardW = (inner - (cols - 1) * geo.gap) / cols;
-    const lines = Math.max(1, Math.min(4, Math.round(140 / (size * 1.25)) + 1));
-    const cardH = Math.round(54 + lines * size * 1.25);
+    const lines = Math.max(1, Math.min(4, Math.round(140 / (size * lh)) + 1));
+    const cardH = Math.round(54 + lines * size * lh);
     geo = { ...geo, cols, cardW, cardH, rowH: cardH + geo.gap, lines };
   } else {
-    geo = { ...geo, cols: 1, rowH: Math.round(size * 1.3 + 44) };
+    geo = { ...geo, cols: 1, rowH: Math.round(size * (lh + 0.05) + 44) };
   }
   const rows = Math.ceil(lastFams.length / geo.cols);
   spacer.style.height = (rows * geo.rowH + 10) + 'px';

@@ -10,6 +10,7 @@ body.theme-forest { --title:#101612; --bg:#151d18; --side:#131a16; --raised:#1d2
 body.theme-paper  { --title:#e9e3d6; --bg:#f6f1e6; --side:#efe9dc; --raised:#fffdf7; --hover:#e9e2d3; --sel:#e0d7c4; --line:#ddd4c1; --fg:#2b2620; --text:#3d362d; --muted:#857a68; --dim:#b3a891; --preview:#2b2620; --accent:#c0602f; --focus:#cbbfa6; --menu:#fffdf7; }
 
 * { box-sizing: border-box; }
+:root { --lh: 1.25; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body { background: var(--bg); color: var(--fg); font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; }
@@ -149,7 +150,7 @@ body.no-sidebar .sidebar { display: none; }
 .acts button { width: 26px; height: 26px; display: grid; place-items: center; color: var(--muted); border-radius: 6px; }
 .acts button:hover { color: var(--fg); background: var(--sel); }
 .acts svg { width: 16px; height: 16px; }
-.preview { color: var(--preview); white-space: nowrap; overflow: hidden; line-height: 1.25; padding-top: 4px; transition: opacity .2s; }
+.preview { color: var(--preview); white-space: nowrap; overflow: hidden; line-height: var(--lh); padding-top: 4px; transition: opacity .2s; }
 .preview.pending { opacity: 0; }
 .preview.failed { opacity: .35; font-family: inherit !important; }
 
@@ -160,6 +161,8 @@ body.no-sidebar .sidebar { display: none; }
 .card .acts { position: absolute; right: 0; top: 26px; }
 .card .preview { white-space: normal; word-break: break-word; overflow: hidden; flex: 1; margin-top: 8px; display: -webkit-box; -webkit-box-orient: vertical; }
 
+/* Liste satırında yalnızca yatayda kırp: küçük satır aralığında aksanlar kesilmesin. */
+.row .preview { overflow-x: clip; overflow-y: visible; }
 body.align-center .preview { text-align: center; }
 body.align-right .preview { text-align: right; }
 
@@ -307,8 +310,8 @@ kbd { background: var(--sel); border-radius: 4px; padding: 1px 6px; font: 12px C
   #print .pmeta { font-size: 11px; color: #666; margin-bottom: 18px; }
   #print .spec { break-inside: avoid; border-top: 1px solid #ccc; padding: 10px 0 14px; }
   #print .spec .n { font-size: 10px; color: #555; margin-bottom: 4px; font-family: "Segoe UI", sans-serif; }
-  #print .spec .l1 { font-size: 30px; line-height: 1.2; }
-  #print .spec .l2 { font-size: 14px; line-height: 1.4; }
+  #print .spec .l1 { font-size: 30px; line-height: calc(var(--lh) * 0.96); }
+  #print .spec .l2 { font-size: 14px; line-height: calc(var(--lh) * 1.12); }
 }
 
 /* Kart başlığı anahtarla çakışmasın */
@@ -327,7 +330,7 @@ kbd { background: var(--sel); border-radius: 4px; padding: 1px 6px; font: 12px C
 .axis .an code { color: var(--dim); font-size: 11px; margin-left: 4px; }
 .axis input[type=range] { width: 100%; accent-color: var(--accent); }
 .axis .av { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
-.axis-preview { color: var(--preview); line-height: 1.25; white-space: normal; overflow-wrap: anywhere; padding: 10px 0; }
+.axis-preview { color: var(--preview); line-height: var(--lh); white-space: normal; overflow-wrap: anywhere; padding: 10px 0; }
 .axis-preview.small { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 16px; }
 
 /* Karşılaştırma */
@@ -336,13 +339,13 @@ kbd { background: var(--sel); border-radius: 4px; padding: 1px 6px; font: 12px C
 .cmp-row .meta { height: auto; min-height: 26px; }
 .cmp-row .meta .grow { flex: 1; }
 .cmp-row select, .cmp-key select { height: 26px; background: var(--raised); border: 0; border-radius: 6px; padding: 0 8px; outline: 0; color: var(--text); max-width: 220px; }
-.cmp-row .preview { line-height: 1.25; overflow-wrap: anywhere; }
+.cmp-row .preview { line-height: var(--lh); overflow-wrap: anywhere; }
 .cmp-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 18px; }
 .cmp-key { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
 .cmp-key i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .cmp-key .icon-btn { width: 24px; height: 24px; }
 .cmp-stage { position: relative; overflow-x: auto; overflow-y: hidden; padding-bottom: 8px; }
-.cmp-layer { white-space: pre; overflow: visible; line-height: 1.25; opacity: .72; width: max-content; min-width: 100%; }
+.cmp-layer { white-space: pre; overflow: visible; line-height: var(--lh); opacity: .72; width: max-content; min-width: 100%; }
 .cmp-layer + .cmp-layer { position: absolute; inset: 0 0 auto 0; }
 
 /* OpenType özellikleri */
@@ -363,4 +366,8 @@ kbd { background: var(--sel); border-radius: 4px; padding: 1px 6px; font: 12px C
 #wfBody { border-radius: 8px; }
 .wf-row { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: baseline; gap: 12px; padding: 2px 0; }
 .wf-size { color: var(--dim); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
-.wf-line { color: var(--preview); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+.wf-line { color: var(--preview); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: var(--lh); }
+
+/* Renk penceresindeki satır aralığı kaydırıcısı */
+#plh { flex: 1; min-width: 0; accent-color: var(--accent); }
+#plhVal { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }

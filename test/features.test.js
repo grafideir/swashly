@@ -412,5 +412,57 @@ module.exports = [
       t.equal(o.wfStyle, o.secondId, 'çift tıklanan stil seçili');
       t.equal(readLib(ctx).settings.previewText, 'Merhaba şelale', 'önizleme metni kaydedildi');
     }
+  },
+  {
+    name: 'satır aralığı',
+    timeout: 60,
+    prepare(ctx) {
+      const dir = path.join(ctx.dir, 'lh');
+      fs.mkdirSync(dir);
+      uniqueFonts(dir, 3, 'Lh');
+      ctx.writeLibrary({ folders: [{ id: 'f1', path: dir }], settings: { view: 'list', size: 42 } });
+    },
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          await h.until(() => document.querySelector('.row'), 20000);
+          const row = () => document.querySelector('.row');
+          const lh = () => getComputedStyle(document.body).getPropertyValue('--lh').trim();
+          const h0 = row().offsetHeight;
+          document.getElementById('colorBtn').click();
+          const slider = await h.until(() => document.getElementById('plh'), 5000);
+          slider.value = '2';
+          slider.dispatchEvent(new Event('input', { bubbles: true }));
+          await h.sleep(100);
+          return {
+            h0, lh2: lh(), h2: row().offsetHeight, shown: document.getElementById('plhVal').textContent,
+            previewLh: getComputedStyle(row().querySelector('.preview')).lineHeight
+          };
+        }
+      },
+      { wait: 700, js: async () => (await window.api.init()).state.settings.lineHeight },
+      {
+        js: async (v, h) => {
+          document.getElementById('resetBtn').click();
+          await h.sleep(100);
+          return { lh: getComputedStyle(document.body).getPropertyValue('--lh').trim(), h: document.querySelector('.row').offsetHeight };
+        }
+      },
+      { wait: 700, js: () => true }
+    ],
+    check(r, t, ctx) {
+      const a = t.step(r, 0, 'kaydırıcı');
+      t.equal(a.h0, 99, 'varsayılan satır yüksekliği değişmedi');
+      t.equal(a.lh2, '2', '--lh değişkeni ayarlandı');
+      t.equal(a.h2, 130, 'satır yüksekliği satır aralığına göre büyüdü');
+      t.equal(a.previewLh, '84px', 'önizlemenin satır aralığı uygulandı');
+      t.ok(/^2([.,]0+)?$/.test(a.shown || ''), 'kaydırıcının yanında değer yazıyor (' + a.shown + ')');
+      t.equal(t.step(r, 1, 'kayıt'), 2, 'satır aralığı kaydedildi');
+      const b = t.step(r, 2, 'sıfırlama');
+      t.equal(b.lh, '1.25', 'sıfırlama satır aralığını 1.25 yaptı');
+      t.equal(b.h, 99, 'sıfırlamadan sonra satır yüksekliği eski hâline döndü');
+      t.equal(readLib(ctx).settings.lineHeight, 1.25, 'sıfırlama kaydedildi');
+    }
   }
 ];
