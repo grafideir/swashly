@@ -2,7 +2,12 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const invoke = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
 
+// Arayüz dili ilk çizimden önce bilinmeli: bir kez, eşzamanlı alınır.
+let lang = 'tr';
+try { lang = ipcRenderer.sendSync('lang') === 'en' ? 'en' : 'tr'; } catch { /* */ }
+
 contextBridge.exposeInMainWorld('api', {
+  lang,
   init: () => invoke('init'),
   toggleProvider: (name, on) => invoke('provider:toggle', name, on),
   refreshProvider: () => invoke('provider:refresh'),

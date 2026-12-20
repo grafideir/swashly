@@ -110,10 +110,10 @@ body.no-sidebar .sidebar { display: none; }
 .ptext:focus-within { border-color: var(--accent); }
 .ptext-ico { color: var(--dim); }
 .ptext-ico svg { width: 16px; height: 16px; }
-#previewText { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 13.5px; color: var(--fg); height: 100%; }
+#previewText, #cText { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 13.5px; color: var(--fg); height: 100%; }
 .sizebox { width: 230px; display: flex; align-items: center; gap: 10px; flex: none; }
-#sizeSlider { flex: 1; min-width: 0; -webkit-appearance: none; appearance: none; height: 4px; background: linear-gradient(to right, var(--accent) var(--p, 20%), var(--sel) var(--p, 20%)); border-radius: 2px; outline: 0; }
-#sizeSlider::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); cursor: pointer; }
+#sizeSlider, #cSize { flex: 1; min-width: 0; -webkit-appearance: none; appearance: none; height: 4px; background: linear-gradient(to right, var(--accent) var(--p, 20%), var(--sel) var(--p, 20%)); border-radius: 2px; outline: 0; }
+#sizeSlider::-webkit-slider-thumb, #cSize::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); cursor: pointer; }
 .size-label { color: var(--text); font-size: 12px; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
 .seg { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 9px; flex: none; }
 .seg .icon-btn { width: 32px; height: 30px; }
@@ -319,3 +319,28 @@ kbd { background: var(--sel); border-radius: 4px; padding: 1px 6px; font: 12px C
 /* Glif ızgarasında tam genişlikte bilgi mesajı */
 .glyph-msg { grid-column: 1 / -1; padding: 28px 30px; background: var(--bg); color: var(--text); line-height: 1.6; max-width: 640px; }
 .glyph-grid:has(> .glyph-msg) { display: block; }
+
+/* Değişken font eksenleri */
+.axes { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px 28px; margin-bottom: 8px; max-width: 980px; }
+.axis { display: grid; grid-template-columns: 1fr 52px; grid-template-rows: auto auto; gap: 4px 10px; align-items: center; }
+.axis .an { grid-column: 1 / -1; color: var(--text); font-size: 12.5px; }
+.axis .an code { color: var(--dim); font-size: 11px; margin-left: 4px; }
+.axis input[type=range] { width: 100%; accent-color: var(--accent); }
+.axis .av { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+.axis-preview { color: var(--preview); line-height: 1.25; white-space: normal; overflow-wrap: anywhere; padding: 10px 0; }
+.axis-preview.small { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 16px; }
+
+/* Karşılaştırma */
+.cmp-tools { border-top: 1px solid var(--line); }
+.cmp-mode .icon-btn.on { background: var(--sel); }
+.cmp-row .meta { height: auto; min-height: 26px; }
+.cmp-row .meta .grow { flex: 1; }
+.cmp-row select, .cmp-key select { height: 26px; background: var(--raised); border: 0; border-radius: 6px; padding: 0 8px; outline: 0; color: var(--text); max-width: 220px; }
+.cmp-row .preview { line-height: 1.25; overflow-wrap: anywhere; }
+.cmp-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 18px; }
+.cmp-key { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.cmp-key i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.cmp-key .icon-btn { width: 24px; height: 24px; }
+.cmp-stage { position: relative; overflow-x: auto; overflow-y: hidden; padding-bottom: 8px; }
+.cmp-layer { white-space: pre; overflow: visible; line-height: 1.25; opacity: .72; width: max-content; min-width: 100%; }
+.cmp-layer + .cmp-layer { position: absolute; inset: 0 0 auto 0; }

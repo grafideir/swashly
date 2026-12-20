@@ -6,6 +6,7 @@ import { S, api, loadSnapshot, onChange, emit, setActive, toggleStyles, stateOf,
 import { requestFace, setWanted, onFaceState } from './fontload.js';
 import * as pages from './pages.js';
 import { initUpdates } from './update.js';
+import { t, translateDom } from './i18n.js';
 
 const DEFAULT_TEXT = 'The quick brown fox jumps over the lazy dog.';
 const PRESETS = [
@@ -19,6 +20,7 @@ const PRESETS = [
 ];
 
 hydrateIcons();
+translateDom();
 
 // ---------- Başlatma ----------
 api.on('progress', p => progress(p));
@@ -30,7 +32,7 @@ api.on('active-sync', r => { if (S.st) applyActiveSync(r); else earlySync = r; }
 api.on('notice', msg => toast(msg, 6000));
 api.on('auto-activated', r => {
   S.st.active = r.active; S.st.recent = r.recent; syncSets(); emit('active');
-  toast(`${r.file}: ${r.ids.length} font otomatik etkinleştirildi`);
+  toast(t('{file}: {n} font otomatik etkinleştirildi', { file: r.file, n: r.ids.length }));
   pages.logAuto(r.file, r.ids);
 });
 
@@ -44,7 +46,7 @@ async function boot() {
   $('#loading').hidden = true;
   initUpdates();
   if (snap.notice) toast(snap.notice, 8000);
-  else if (!snap.fonts.length) toast('Klasör ekleyerek veya Google sağlayıcısını açarak başlayın');
+  else if (!snap.fonts.length) toast(t('Klasör ekleyerek veya Google sağlayıcısını açarak başlayın'));
 }
 
 function reload(snap) {
@@ -98,7 +100,7 @@ export function previewText() {
 function sideItem({ view, name, count, dot, title, icon }) {
   const active = sameView(view, S.view) ? ' active' : '';
   const ico = icon ? `<span class="si-ico">${icons[icon]}</span>` : '';
-  const dotHtml = dot === undefined ? '' : `<span class="dot ${dot}" data-dot title="Tümünü etkinleştir / devre dışı bırak"></span>`;
+  const dotHtml = dot === undefined ? '' : `<span class="dot ${dot}" data-dot title="${esc(t('Tümünü etkinleştir / devre dışı bırak'))}"></span>`;
   return `<div class="side-item${active}" data-view='${esc(JSON.stringify(view))}' title="${esc(title || '')}">${ico}<span class="name">${esc(name)}</span><span class="count">${count}</span>${dotHtml}</div>`;
 }
 
@@ -110,13 +112,13 @@ function renderSidebar() {
   const closed = S.st.settings.sectionsClosed || {};
   $$('.side-section').forEach(sec => sec.classList.toggle('closed', !!closed[sec.dataset.section]));
   const lib = [
-    { view: { type: 'all' }, name: 'Tüm fontlar', count: countFor({ type: 'all' }), icon: 'library' },
-    { view: { type: 'recent' }, name: 'Son kullanılanlar', count: countFor({ type: 'recent' }), icon: 'clock' },
-    { view: { type: 'favorites' }, name: 'Favoriler', count: countFor({ type: 'favorites' }), icon: 'star' },
-    { view: { type: 'active' }, name: 'Etkin', count: countFor({ type: 'active' }), icon: 'power' },
-    { view: { type: 'inactive' }, name: 'Etkin değil', count: countFor({ type: 'inactive' }), icon: 'circle' }
+    { view: { type: 'all' }, name: t('Tüm fontlar'), count: countFor({ type: 'all' }), icon: 'library' },
+    { view: { type: 'recent' }, name: t('Son kullanılanlar'), count: countFor({ type: 'recent' }), icon: 'clock' },
+    { view: { type: 'favorites' }, name: t('Favoriler'), count: countFor({ type: 'favorites' }), icon: 'star' },
+    { view: { type: 'active' }, name: t('Etkin'), count: countFor({ type: 'active' }), icon: 'power' },
+    { view: { type: 'inactive' }, name: t('Etkin değil'), count: countFor({ type: 'inactive' }), icon: 'circle' }
   ];
-  if (S.glyphResult) lib.push({ view: { type: 'glyph' }, name: `Glif “${S.glyphResult.char}” içerenler`, count: countFor({ type: 'glyph' }), icon: 'glyph' });
+  if (S.glyphResult) lib.push({ view: { type: 'glyph' }, name: t('Glif “{c}” içerenler', { c: S.glyphResult.char }), count: countFor({ type: 'glyph' }), icon: 'glyph' });
   $('#libraryNav').innerHTML = lib.map(sideItem).join('');
 
   $('#collectionsNav').innerHTML = S.st.collections.map(c => {
@@ -126,16 +128,16 @@ function renderSidebar() {
 
   const gCount = S.fonts.filter(f => f.source === 'google').length;
   const gOn = S.st.providers.google !== false;
-  $('#providersNav').innerHTML = sideItem({ view: { type: 'provider', id: 'google' }, name: 'Google Fonts', count: gOn ? gCount : 'kapalı', dot: gOn ? 'on' : '', icon: 'globe', title: 'Google Fonts — anahtarla açıp kapatın' });
+  $('#providersNav').innerHTML = sideItem({ view: { type: 'provider', id: 'google' }, name: 'Google Fonts', count: gOn ? gCount : t('kapalı'), dot: gOn ? 'on' : '', icon: 'globe', title: t('Google Fonts — anahtarla açıp kapatın') });
 
   $('#foldersNav').innerHTML = S.st.folders.length ? S.st.folders.map(f => {
     const ids = S.fonts.filter(x => x.folderId === f.id).map(x => x.id);
     const name = f.path.split(/[\\/]/).filter(Boolean).pop() || f.path;
     return sideItem({ view: { type: 'folder', id: f.id }, name, count: ids.length, dot: stateOf(ids), title: f.path, icon: 'folder' });
-  }).join('') : '<div class="side-empty">Henüz klasör yok</div>';
+  }).join('') : `<div class="side-empty">${esc(t('Henüz klasör yok'))}</div>`;
 
   const tags = allTags();
-  $('#tagsNav').innerHTML = tags.length ? tags.map(([t, n]) => sideItem({ view: { type: 'tag', tag: t }, name: t, count: n, icon: 'hash' })).join('') : '<div class="side-empty">Etiket yok</div>';
+  $('#tagsNav').innerHTML = tags.length ? tags.map(([tag, n]) => sideItem({ view: { type: 'tag', tag }, name: tag, count: n, icon: 'hash' })).join('') : `<div class="side-empty">${esc(t('Etiket yok'))}</div>`;
 }
 
 $('#sidebar').addEventListener('click', e => {
@@ -183,14 +185,14 @@ async function dotClick(view) {
   }
   if (view.type === 'favorites' || view.type === 'inactive' || view.type === 'active') {
     const ids = viewStyles(view);
-    if (view.type === 'active') return confirmDialog('Tümünü devre dışı bırak', `${ids.length} aktif font devre dışı bırakılsın mı?`, 'Devre dışı bırak').then(ok => ok && setActive(ids, false));
+    if (view.type === 'active') return confirmDialog(t('Tümünü devre dışı bırak'), t('{n} aktif font devre dışı bırakılsın mı?', { n: ids.length }), t('Devre dışı bırak')).then(ok => ok && setActive(ids, false));
     if (view.type === 'inactive') return;
     return setActive(ids, !ids.every(id => S.activeSet.has(id)));
   }
   const ids = viewStyles(view);
   if (!ids.length) return;
   if (ids.length > 300 && !ids.every(id => S.activeSet.has(id))) {
-    if (!await confirmDialog('Çok sayıda font', `${ids.length} font etkinleştirilecek. Devam edilsin mi?`, 'Etkinleştir')) return;
+    if (!await confirmDialog(t('Çok sayıda font'), t('{n} font etkinleştirilecek. Devam edilsin mi?', { n: ids.length }), t('Etkinleştir'))) return;
   }
   setActive(ids, !ids.every(id => S.activeSet.has(id)));
 }
@@ -232,34 +234,35 @@ $('#sidebar').addEventListener('contextmenu', e => {
   const ids = () => viewStyles(view);
   const famsOf = () => visibleFamiliesFor(view);
   const common = [
-    { label: 'Tümünü etkinleştir', icon: 'check', action: () => setActive(ids(), true) },
-    { label: 'Tümünü devre dışı bırak', icon: 'x', action: () => setActive(ids(), false) }
+    { label: t('Tümünü etkinleştir'), icon: 'check', action: () => setActive(ids(), true) },
+    { label: t('Tümünü devre dışı bırak'), icon: 'x', action: () => setActive(ids(), false) }
   ];
   let items = [];
   if (view.type === 'collection') {
     const c = S.st.collections.find(x => x.id === view.id);
     items = [...common, { sep: true },
-      { label: 'Yeniden adlandır', action: () => startRename(item, view.id) },
-      { label: 'Font dosyalarını dışa aktar…', icon: 'download', action: () => api.exportFonts(ids(), c.name).then(r => r && toast(`${r.count} dosya dışa aktarıldı`)) },
-      { label: 'CSS olarak dışa aktar…', icon: 'code', action: () => pages.exportCss(famsOf(), c.name) },
-      { label: 'Yazdır / PDF', icon: 'print', action: () => pages.printSpecimen(famsOf(), c.name) },
+      { label: t('Yeniden adlandır'), action: () => startRename(item, view.id) },
+      { label: t('Font dosyalarını dışa aktar…'), icon: 'download', action: () => api.exportFonts(ids(), c.name).then(r => r && toast(t('{n} dosya dışa aktarıldı', { n: r.count }))) },
+      { label: t('CSS olarak dışa aktar…'), icon: 'code', action: () => pages.exportCss(famsOf(), c.name) },
+      { label: t('Yazdır / PDF'), icon: 'print', action: () => pages.printSpecimen(famsOf(), c.name) },
+      { label: t('Karşılaştır'), icon: 'compare', action: () => pages.openCompare(famsOf()) },
       { sep: true },
-      { label: 'Koleksiyonu sil', action: async () => { if (await confirmDialog('Koleksiyonu sil', `“${c.name}” silinsin mi? Fontlar silinmez.`, 'Sil')) deleteCollection(c.id); } }];
+      { label: t('Koleksiyonu sil'), action: async () => { if (await confirmDialog(t('Koleksiyonu sil'), t('“{name}” silinsin mi? Fontlar silinmez.', { name: c.name }), t('Sil'))) deleteCollection(c.id); } }];
   } else if (view.type === 'folder') {
     const folder = S.st.folders.find(f => f.id === view.id);
     items = [...common, { sep: true },
-      { label: 'Yeniden tara', icon: 'sync', action: async () => reload(await api.rescan()) },
-      { label: 'Klasörü Gezgin’de aç', icon: 'folder', action: () => api.openPath ? api.openPath(folder.path) : api.showInFolder(S.fonts.find(f => f.folderId === folder.id)?.id) },
-      { label: 'Font dosyalarını dışa aktar…', icon: 'download', action: () => api.exportFonts(ids(), folder.path.split(/[\\/]/).pop()) },
+      { label: t('Yeniden tara'), icon: 'sync', action: async () => reload(await api.rescan()) },
+      { label: t('Klasörü Gezgin’de aç'), icon: 'folder', action: () => api.openPath ? api.openPath(folder.path) : api.showInFolder(S.fonts.find(f => f.folderId === folder.id)?.id) },
+      { label: t('Font dosyalarını dışa aktar…'), icon: 'download', action: () => api.exportFonts(ids(), folder.path.split(/[\\/]/).pop()) },
       { sep: true },
-      { label: 'Klasörü kitaplıktan kaldır', action: async () => { if (await confirmDialog('Klasörü kaldır', 'Klasör kitaplıktan kaldırılsın mı? Dosyalar diskte kalır.', 'Kaldır')) reload(await api.removeFolder(folder.id)); } }];
+      { label: t('Klasörü kitaplıktan kaldır'), action: async () => { if (await confirmDialog(t('Klasörü kaldır'), t('Klasör kitaplıktan kaldırılsın mı? Dosyalar diskte kalır.'), t('Kaldır'))) reload(await api.removeFolder(folder.id)); } }];
   } else if (view.type === 'tag') {
     items = [...common, { sep: true },
-      { label: 'Etiketi yeniden adlandır', action: async () => { const n = await prompt('Etiketi yeniden adlandır', view.tag); if (n) renameTag(view.tag, n); } },
-      { label: 'Etiketi sil', action: () => renameTag(view.tag, '') }];
+      { label: t('Etiketi yeniden adlandır'), action: async () => { const n = await prompt(t('Etiketi yeniden adlandır'), view.tag); if (n) renameTag(view.tag, n); } },
+      { label: t('Etiketi sil'), action: () => renameTag(view.tag, '') }];
   } else if (view.type === 'provider') {
-    items = [{ label: S.st.providers.google === false ? 'Google’ı aç' : 'Google’ı kapat', action: () => dotClick(view) },
-      { label: 'Kataloğu yenile', icon: 'sync', action: async () => { $('#loading').hidden = false; reload(await api.refreshProvider()); $('#loading').hidden = true; } }];
+    items = [{ label: S.st.providers.google === false ? t('Google’ı aç') : t('Google’ı kapat'), action: () => dotClick(view) },
+      { label: t('Kataloğu yenile'), icon: 'sync', action: async () => { $('#loading').hidden = false; reload(await api.refreshProvider()); $('#loading').hidden = true; } }];
   } else if (view.type === 'favorites') {
     items = common;
   } else items = common;
@@ -273,7 +276,7 @@ $('#newCollection').addEventListener('keydown', e => {
     const c = newCollection(e.target.value.trim(), ids);
     e.target.value = '';
     e.target.blur();
-    toast(`“${c.name}” oluşturuldu` + (ids.length ? ` (${ids.length} font)` : ''));
+    toast(ids.length ? t('“{name}” oluşturuldu ({n} font)', { name: c.name, n: ids.length }) : t('“{name}” oluşturuldu', { name: c.name }));
   }
   if (e.key === 'Escape') { e.target.value = ''; e.target.blur(); }
 });
@@ -342,12 +345,12 @@ const COLORS = ['', '#ffffff', '#dcdcdc', '#9a9a9a', '#111111', '#ff5c5c', '#ffb
 const BGS = ['', '#000000', '#161616', '#2a2a2a', '#ffffff', '#f6f1e6', '#1c2541', '#2d1b33', '#12291b'];
 $('#colorBtn').onclick = e => {
   const st = S.st.settings;
-  const sw = (list, cur, attr) => list.map(c => `<button data-${attr}="${c}" class="${c === (cur || '') ? 'on' : ''}" title="${c || 'Varsayılan'}" style="background:${c || 'linear-gradient(135deg,var(--bg) 45%,#e44 50%,var(--bg) 55%)'}"></button>`).join('');
+  const sw = (list, cur, attr) => list.map(c => `<button data-${attr}="${c}" class="${c === (cur || '') ? 'on' : ''}" title="${c || esc(t('Varsayılan'))}" style="background:${c || 'linear-gradient(135deg,var(--bg) 45%,#e44 50%,var(--bg) 55%)'}"></button>`).join('');
   openPopover(e.currentTarget, `
-    <h4>Metin rengi</h4><div class="swatches">${sw(COLORS, st.color, 'c')}</div>
-    <div class="row2">Özel: <input type="color" id="pcCustom" value="${st.color || '#dcdcdc'}"></div>
-    <h4>Arka plan</h4><div class="swatches">${sw(BGS, st.bg, 'b')}</div>
-    <div class="row2">Özel: <input type="color" id="pbCustom" value="${st.bg || '#161616'}"></div>`, pop => {
+    <h4>${t('Metin rengi')}</h4><div class="swatches">${sw(COLORS, st.color, 'c')}</div>
+    <div class="row2">${t('Özel:')} <input type="color" id="pcCustom" value="${st.color || '#dcdcdc'}"></div>
+    <h4>${t('Arka plan')}</h4><div class="swatches">${sw(BGS, st.bg, 'b')}</div>
+    <div class="row2">${t('Özel:')} <input type="color" id="pbCustom" value="${st.bg || '#161616'}"></div>`, pop => {
     const apply = () => { saveSettings(); applySettings(); layoutList(true); pages.onPreviewChange(); };
     pop.onclick = ev => {
       const c = ev.target.closest('[data-c]'), b = ev.target.closest('[data-b]');
@@ -373,16 +376,16 @@ function showFontsPage() {
 }
 
 $('#appMenuBtn').onclick = e => menuAt(e.currentTarget, [
-  { label: 'Font klasörü ekle…', icon: 'folderPlus', key: 'Ctrl+O', action: async () => reload(await api.addFolder()) },
-  { label: 'Klasörleri yeniden tara', icon: 'sync', action: async () => reload(await api.rescan()) },
-  { label: 'Belgedeki fontları etkinleştir…', icon: 'target', action: () => pages.autoFromFile() },
+  { label: t('Font klasörü ekle…'), icon: 'folderPlus', key: 'Ctrl+O', action: async () => reload(await api.addFolder()) },
+  { label: t('Klasörleri yeniden tara'), icon: 'sync', action: async () => reload(await api.rescan()) },
+  { label: t('Belgedeki fontları etkinleştir…'), icon: 'target', action: () => pages.autoFromFile() },
   { sep: true },
-  { label: 'Tüm aktif fontları devre dışı bırak', icon: 'x', action: () => dotClick({ type: 'active' }) },
-  { label: 'Yeni koleksiyon…', icon: 'collection', action: async () => { const n = await prompt('Yeni koleksiyon adı'); if (n) newCollection(n); } },
+  { label: t('Tüm aktif fontları devre dışı bırak'), icon: 'x', action: () => dotClick({ type: 'active' }) },
+  { label: t('Yeni koleksiyon…'), icon: 'collection', action: async () => { const n = await prompt(t('Yeni koleksiyon adı')); if (n) newCollection(n); } },
   { sep: true },
-  { label: 'Ayarlar', icon: 'dots', key: 'Ctrl+,', action: () => { pages.showPage('settings'); markRail('settings'); } },
-  { label: 'Kısayollar', icon: 'help', action: () => pages.showHelp() },
-  { label: 'Geliştirici araçları', icon: 'code', key: 'Ctrl+Shift+I', action: () => api.win('devtools') }
+  { label: t('Ayarlar'), icon: 'dots', key: 'Ctrl+,', action: () => { pages.showPage('settings'); markRail('settings'); } },
+  { label: t('Kısayollar'), icon: 'help', action: () => pages.showHelp() },
+  { label: t('Geliştirici araçları'), icon: 'code', key: 'Ctrl+Shift+I', action: () => api.win('devtools') }
 ]);
 function markRail(p) { $$('.rail-btn[data-page]').forEach(x => x.classList.toggle('active', x.dataset.page === p)); }
 $('#helpBtn').onclick = () => pages.showHelp();
@@ -390,7 +393,7 @@ $('#helpBtn').onclick = () => pages.showHelp();
 $('#sortBtn').onclick = e => {
   const st = S.st.settings;
   const opt = (v, l) => ({ label: l, checked: st.sort === v, action: () => { st.sort = v; saveSettings(); layoutList(true); } });
-  menuAt(e.currentTarget, [{ header: 'Sıralama' }, opt('az', 'Ada göre (A→Z)'), opt('za', 'Ada göre (Z→A)'), opt('popular', 'Popülerlik (Google)'), opt('newest', 'En yeni eklenen'), opt('styles', 'Stil sayısı'), opt('recent', 'Son kullanılan')]);
+  menuAt(e.currentTarget, [{ header: t('Sıralama') }, opt('az', t('Ada göre (A→Z)')), opt('za', t('Ada göre (Z→A)')), opt('popular', t('Popülerlik (Google)')), opt('newest', t('En yeni eklenen')), opt('styles', t('Stil sayısı')), opt('recent', t('Son kullanılan'))]);
 };
 
 const onSearch = debounce(() => { layoutList(true); $('#list').scrollTop = 0; }, 90);
@@ -404,7 +407,7 @@ $('#searchClear').onclick = () => { $('#search').value = ''; S.query = ''; $('#s
 
 // ---------- SuperSearch ----------
 const CATS = ['Sans Serif', 'Serif', 'Display', 'Handwriting', 'Monospace'];
-const CAT_TR = { 'Sans Serif': 'Sans Serif', Serif: 'Serif', Display: 'Dekoratif', Handwriting: 'El yazısı', Monospace: 'Eşaralıklı' };
+const CAT_TR = { 'Sans Serif': 'Sans Serif', Serif: 'Serif', Display: t('Dekoratif'), Handwriting: t('El yazısı'), Monospace: t('Eşaralıklı') };
 const SUBSETS = ['latin-ext', 'cyrillic', 'cyrillic-ext', 'greek', 'arabic', 'hebrew', 'vietnamese', 'devanagari', 'thai', 'japanese', 'korean', 'chinese-simplified'];
 $('#superBtn').onclick = () => {
   S.superOn = !S.superOn;
@@ -418,21 +421,21 @@ function renderSuper() {
   if (!S.superOn) return;
   const sf = S.sf;
   p.innerHTML = `
-    <div class="sp-field"><label>Kategori</label><div class="chips">${CATS.map(c => `<button class="chip ${sf.cats.has(c) ? 'on' : ''}" data-cat="${c}">${CAT_TR[c]}</button>`).join('')}</div></div>
-    <div class="sp-field"><label>Kalınlık (Google)</label><div class="range-pair"><span>${sf.thick[0]}</span><input type="range" min="1" max="10" value="${sf.thick[0]}" data-r="thick0"><input type="range" min="1" max="10" value="${sf.thick[1]}" data-r="thick1"><span>${sf.thick[1]}</span></div></div>
-    <div class="sp-field"><label>Genişlik (Google)</label><div class="range-pair"><span>${sf.width[0]}</span><input type="range" min="1" max="10" value="${sf.width[0]}" data-r="width0"><input type="range" min="1" max="10" value="${sf.width[1]}" data-r="width1"><span>${sf.width[1]}</span></div></div>
-    <div class="sp-field"><label>Özellikler</label>
-      <label class="check"><input type="checkbox" data-k="variable" ${sf.variable ? 'checked' : ''}>Değişken fontlar</label>
-      <label class="check"><input type="checkbox" data-k="italic" ${sf.italic ? 'checked' : ''}>İtalik stili olanlar</label>
-      <label class="check"><input type="checkbox" data-k="mono" ${sf.mono ? 'checked' : ''}>Eşaralıklı</label></div>
-    <div class="sp-field"><label>Kaynak</label><select data-s="source"><option value="all">Tümü</option><option value="google" ${sf.source === 'google' ? 'selected' : ''}>Google</option><option value="local" ${sf.source === 'local' ? 'selected' : ''}>Yerel klasörler</option></select>
-      <label style="margin-top:10px">Alfabe / dil desteği</label><select data-s="subset"><option value="">Hepsi</option>${SUBSETS.map(s => `<option ${sf.subset === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
-    <div class="sp-field"><label>En az stil sayısı</label><input type="number" min="1" max="30" value="${sf.minStyles}" data-s="minStyles">
-      <label style="margin-top:10px">Tasarımcı</label><input type="text" value="${esc(sf.designer)}" data-s="designer" placeholder="ör. Christian Robertson"></div>
-    <div class="sp-actions"><button class="btn ghost" id="spReset">Filtreleri sıfırla</button><span style="color:var(--muted);font-size:12px" id="spCount"></span></div>`;
+    <div class="sp-field"><label>${t('Kategori')}</label><div class="chips">${CATS.map(c => `<button class="chip ${sf.cats.has(c) ? 'on' : ''}" data-cat="${c}">${CAT_TR[c]}</button>`).join('')}</div></div>
+    <div class="sp-field"><label>${t('Kalınlık (Google)')}</label><div class="range-pair"><span>${sf.thick[0]}</span><input type="range" min="1" max="10" value="${sf.thick[0]}" data-r="thick0"><input type="range" min="1" max="10" value="${sf.thick[1]}" data-r="thick1"><span>${sf.thick[1]}</span></div></div>
+    <div class="sp-field"><label>${t('Genişlik (Google)')}</label><div class="range-pair"><span>${sf.width[0]}</span><input type="range" min="1" max="10" value="${sf.width[0]}" data-r="width0"><input type="range" min="1" max="10" value="${sf.width[1]}" data-r="width1"><span>${sf.width[1]}</span></div></div>
+    <div class="sp-field"><label>${t('Özellikler')}</label>
+      <label class="check"><input type="checkbox" data-k="variable" ${sf.variable ? 'checked' : ''}>${t('Değişken fontlar')}</label>
+      <label class="check"><input type="checkbox" data-k="italic" ${sf.italic ? 'checked' : ''}>${t('İtalik stili olanlar')}</label>
+      <label class="check"><input type="checkbox" data-k="mono" ${sf.mono ? 'checked' : ''}>${t('Eşaralıklı')}</label></div>
+    <div class="sp-field"><label>${t('Kaynak')}</label><select data-s="source"><option value="all">${t('Tümü')}</option><option value="google" ${sf.source === 'google' ? 'selected' : ''}>Google</option><option value="local" ${sf.source === 'local' ? 'selected' : ''}>${t('Yerel klasörler')}</option></select>
+      <label style="margin-top:10px">${t('Alfabe / dil desteği')}</label><select data-s="subset"><option value="">${t('Hepsi')}</option>${SUBSETS.map(s => `<option ${sf.subset === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+    <div class="sp-field"><label>${t('En az stil sayısı')}</label><input type="number" min="1" max="30" value="${sf.minStyles}" data-s="minStyles">
+      <label style="margin-top:10px">${t('Tasarımcı')}</label><input type="text" value="${esc(sf.designer)}" data-s="designer" placeholder="${esc(t('ör. Christian Robertson'))}"></div>
+    <div class="sp-actions"><button class="btn ghost" id="spReset">${t('Filtreleri sıfırla')}</button><span style="color:var(--muted);font-size:12px" id="spCount"></span></div>`;
   updateSuperCount();
 }
-function updateSuperCount() { const c = $('#spCount'); if (c) c.textContent = superActive() ? `${lastFams.length} aile eşleşti` : ''; }
+function updateSuperCount() { const c = $('#spCount'); if (c) c.textContent = superActive() ? t('{n} aile eşleşti', { n: lastFams.length }) : ''; }
 $('#superPanel').addEventListener('click', e => {
   const c = e.target.closest('[data-cat]');
   if (c) { const s = S.sf.cats; s.has(c.dataset.cat) ? s.delete(c.dataset.cat) : s.add(c.dataset.cat); c.classList.toggle('on'); layoutList(true); updateSuperCount(); }
@@ -494,14 +497,14 @@ export function layoutList(rebuild) {
 }
 
 function emptyMessage() {
-  if (S.query || superActive()) return 'Eşleşen font bulunamadı.';
+  if (S.query || superActive()) return t('Eşleşen font bulunamadı.');
   switch (S.view.type) {
-    case 'favorites': return 'Henüz favori yok.<br>Bir fontun üzerindeki ☆ simgesine tıklayın.';
-    case 'active': return 'Aktif font yok.<br>Bir fontun solundaki daireye tıklayarak etkinleştirin.';
-    case 'recent': return 'Son kullanılan font yok.';
-    case 'collection': return 'Bu koleksiyon boş.<br>Fontları buraya sürükleyin veya sağ tıklayıp “Koleksiyona ekle”yi seçin.';
-    case 'folder': return 'Bu klasörde font bulunamadı.';
-    default: return S.fonts.length ? 'Gösterilecek font yok.' : 'Kitaplığınız boş.<br><button>Font klasörü ekle</button>';
+    case 'favorites': return t('Henüz favori yok.') + '<br>' + t('Bir fontun üzerindeki ☆ simgesine tıklayın.');
+    case 'active': return t('Aktif font yok.') + '<br>' + t('Bir fontun sağındaki anahtara tıklayarak etkinleştirin.');
+    case 'recent': return t('Son kullanılan font yok.');
+    case 'collection': return t('Bu koleksiyon boş.') + '<br>' + t('Fontları buraya sürükleyin veya sağ tıklayıp “Koleksiyona ekle”yi seçin.');
+    case 'folder': return t('Bu klasörde font bulunamadı.');
+    default: return S.fonts.length ? t('Gösterilecek font yok.') : t('Kitaplığınız boş.') + `<br><button>${t('Font klasörü ekle')}</button>`;
   }
 }
 
@@ -509,7 +512,7 @@ function renderViewTitle() {
   const el = $('#viewTitle');
   if (S.view.type === 'glyph' && S.glyphResult) {
     el.hidden = false;
-    el.innerHTML = `<b>“${esc(S.glyphResult.char)}” glifini içeren fontlar</b><span>${lastFams.length} aile</span><button id="clearGlyph">Temizle</button>`;
+    el.innerHTML = `<b>${esc(t('“{c}” glifini içeren fontlar', { c: S.glyphResult.char }))}</b><span>${t('{n} aile', { n: lastFams.length })}</span><button id="clearGlyph">${t('Temizle')}</button>`;
     $('#clearGlyph').onclick = () => { S.glyphResult = null; setView({ type: 'all' }); };
   } else el.hidden = true;
 }
@@ -551,6 +554,9 @@ function renderList() {
   for (let i = start; i < end; i++) requestFace(lastFams[i].fam.rep);
 }
 
+// Satırlardaki düğme ipuçları: her satırda yeniden çevrilmesin.
+const TT = { fav: esc(t('Favori')), collect: esc(t('Koleksiyona ekle')), open: esc(t('Ayrıntılar ve glifler')), more: esc(t('Diğer')), toggle: esc(t('Etkinleştir / devre dışı bırak')) };
+
 function buildItem(item, text, st) {
   const { fam, styles } = item;
   const grid = st.view === 'grid';
@@ -568,15 +574,15 @@ function buildItem(item, text, st) {
   const color = st.invert ? '' : (st.color ? `color:${st.color};` : '');
   const clamp = grid ? `-webkit-line-clamp:${geo.lines};` : '';
   const pending = face.status === 'ready' ? '' : face.status === 'failed' ? ' failed' : ' pending';
-  const src = fam.source === 'google' ? 'Google' : 'Yerel';
-  el.innerHTML = `<div class="row-main"><div class="meta"><span class="fam" data-act="open">${esc(fam.family)}</span><span class="badge">${esc(fam.format)}</span><span class="cnt">${styles.length} stil</span><span class="src">${src}</span>${fav ? `<span class="star">${icons.starFill}</span>` : ''}${tags.slice(0, 3).map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}</div>
+  const src = fam.source === 'google' ? 'Google' : t('Yerel');
+  el.innerHTML = `<div class="row-main"><div class="meta"><span class="fam" data-act="open">${esc(fam.family)}</span><span class="badge">${esc(fam.format)}</span><span class="cnt">${t('{n} stil', { n: styles.length })}</span><span class="src">${src}</span>${fav ? `<span class="star">${icons.starFill}</span>` : ''}${tags.slice(0, 3).map(tag => `<span class="tagchip">#${esc(tag)}</span>`).join('')}</div>
     <div class="preview${pending}" lang="${previewLang(text)}" data-alias="${face.alias}" style="font-family:'${face.alias}',sans-serif;font-size:${st.size}px;${color}${clamp}">${esc(text)}</div></div>
     <div class="row-side"><span class="acts">
-    <button data-act="fav" title="Favori">${icons[fav ? 'starFill' : 'star']}</button>
-    <button data-act="collect" title="Koleksiyona ekle">${icons.collection}</button>
-    <button data-act="open" title="Ayrıntılar ve glifler">${icons.info}</button>
-    <button data-act="more" title="Diğer">${icons.more}</button></span>
-    <span class="dot ${dot}" data-act="toggle" title="Etkinleştir / devre dışı bırak"></span></div>`;
+    <button data-act="fav" title="${TT.fav}">${icons[fav ? 'starFill' : 'star']}</button>
+    <button data-act="collect" title="${TT.collect}">${icons.collection}</button>
+    <button data-act="open" title="${TT.open}">${icons.info}</button>
+    <button data-act="more" title="${TT.more}">${icons.more}</button></span>
+    <span class="dot ${dot}" data-act="toggle" title="${TT.toggle}"></span></div>`;
   return el;
 }
 
@@ -650,11 +656,11 @@ function collectMenu(fams, x, y) {
   const ids = fams.flatMap(f => f.styles.map(s => s.id));
   const inView = S.view.type === 'collection' ? S.view.id : null;
   openMenu([
-    { header: 'Koleksiyona ekle' },
+    { header: t('Koleksiyona ekle') },
     ...S.st.collections.map(c => ({ label: c.name, icon: 'collection', action: () => addToCollection(c.id, ids) })),
     { sep: true },
-    { label: 'Yeni koleksiyon…', icon: 'plusCircle', action: async () => { const n = await prompt('Yeni koleksiyon adı'); if (n) { newCollection(n, ids); toast(`“${n}” oluşturuldu`); } } },
-    inView ? { label: 'Bu koleksiyondan çıkar', icon: 'x', action: () => removeFromCollection(inView, ids) } : null
+    { label: t('Yeni koleksiyon…'), icon: 'plusCircle', action: async () => { const n = await prompt(t('Yeni koleksiyon adı')); if (n) { newCollection(n, ids); toast(t('“{name}” oluşturuldu', { name: n })); } } },
+    inView ? { label: t('Bu koleksiyondan çıkar'), icon: 'x', action: () => removeFromCollection(inView, ids) } : null
   ], x, y);
 }
 
@@ -668,25 +674,26 @@ export function itemMenu(key, x, y) {
   const fam = fams[0].fam;
   const inCollection = S.view.type === 'collection' ? S.view.id : null;
   openMenu([
-    many ? { header: `${fams.length} aile seçili` } : null,
-    { label: allOn ? 'Devre dışı bırak' : 'Etkinleştir', icon: allOn ? 'x' : 'check', action: () => setActive(ids, !allOn) },
-    { label: fav ? 'Favorilerden çıkar' : 'Favorilere ekle', icon: fav ? 'starFill' : 'star', action: () => toggleFavorite(styles) },
-    { label: 'Koleksiyona ekle', icon: 'collection', submenu: [
+    many ? { header: t('{n} aile seçili', { n: fams.length }) } : null,
+    { label: allOn ? t('Devre dışı bırak') : t('Etkinleştir'), icon: allOn ? 'x' : 'check', action: () => setActive(ids, !allOn) },
+    { label: fav ? t('Favorilerden çıkar') : t('Favorilere ekle'), icon: fav ? 'starFill' : 'star', action: () => toggleFavorite(styles) },
+    { label: t('Koleksiyona ekle'), icon: 'collection', submenu: [
       ...S.st.collections.map(c => ({ label: c.name, action: () => addToCollection(c.id, ids) })),
       ...(S.st.collections.length ? [{ sep: true }] : []),
-      { label: 'Yeni koleksiyon…', action: async () => { const n = await prompt('Yeni koleksiyon adı'); if (n) newCollection(n, ids); } }
+      { label: t('Yeni koleksiyon…'), action: async () => { const n = await prompt(t('Yeni koleksiyon adı')); if (n) newCollection(n, ids); } }
     ] },
-    inCollection ? { label: 'Koleksiyondan çıkar', icon: 'x', action: () => removeFromCollection(inCollection, ids) } : null,
-    { label: 'Etiket ekle…', icon: 'tag', action: async () => {
-      const t = await prompt('Etiket(ler) — virgülle ayırın');
-      if (t) { for (const f of fams) { S.st.tags[f.fam.key] = [...new Set([...tagsOf(f.fam.key), ...t.split(',').map(x => x.trim()).filter(Boolean)])]; } save('tags'); emit('data'); }
+    inCollection ? { label: t('Koleksiyondan çıkar'), icon: 'x', action: () => removeFromCollection(inCollection, ids) } : null,
+    { label: t('Etiket ekle…'), icon: 'tag', action: async () => {
+      const v = await prompt(t('Etiket(ler) — virgülle ayırın'));
+      if (v) { for (const f of fams) { S.st.tags[f.fam.key] = [...new Set([...tagsOf(f.fam.key), ...v.split(',').map(x => x.trim()).filter(Boolean)])]; } save('tags'); emit('data'); }
     } },
     { sep: true },
-    !many ? { label: 'Ayrıntılar ve glifler', icon: 'info', action: () => pages.openDetail(key, fams[0].styles) } : null,
-    { label: 'CSS’i kopyala', icon: 'code', action: () => pages.copyCss(fams) },
-    { label: 'Dosyaları dışa aktar…', icon: 'download', action: () => api.exportFonts(ids, many ? 'Swashly' : fam.family).then(r => r && toast(`${r.count} dosya dışa aktarıldı`)) },
-    { label: 'Yazdır / PDF', icon: 'print', action: () => pages.printSpecimen(fams, many ? 'Seçim' : fam.family) },
-    !many ? { label: fam.source === 'google' ? 'Google Fonts’ta aç / dosyayı göster' : 'Dosyayı Gezgin’de göster', icon: 'folder', action: () => api.showInFolder(fams[0].styles[0].id) } : null
+    !many ? { label: t('Ayrıntılar ve glifler'), icon: 'info', action: () => pages.openDetail(key, fams[0].styles) } : null,
+    many ? { label: t('Karşılaştır'), icon: 'compare', action: () => pages.openCompare(fams) } : null,
+    { label: t('CSS’i kopyala'), icon: 'code', action: () => pages.copyCss(fams) },
+    { label: t('Dosyaları dışa aktar…'), icon: 'download', action: () => api.exportFonts(ids, many ? 'Swashly' : fam.family).then(r => r && toast(t('{n} dosya dışa aktarıldı', { n: r.count }))) },
+    { label: t('Yazdır / PDF'), icon: 'print', action: () => pages.printSpecimen(fams, many ? t('Seçim') : fam.family) },
+    !many ? { label: fam.source === 'google' ? t('Google Fonts’ta aç / dosyayı göster') : t('Dosyayı Gezgin’de göster'), icon: 'folder', action: () => api.showInFolder(fams[0].styles[0].id) } : null
   ], x, y);
 }
 
@@ -695,13 +702,14 @@ function renderBulk() {
   const n = S.selection.size;
   bar.hidden = n === 0;
   if (!n) return;
-  bar.innerHTML = `<b>${n} aile seçildi</b>
-    <button class="btn" data-b="on">${icons.check}Etkinleştir</button>
-    <button class="btn" data-b="off">${icons.x}Devre dışı</button>
-    <button class="btn" data-b="fav">${icons.star}Favori</button>
-    <button class="btn" data-b="col">${icons.collection}Koleksiyona ekle</button>
+  bar.innerHTML = `<b>${t('{n} aile seçildi', { n })}</b>
+    <button class="btn" data-b="on">${icons.check}${t('Etkinleştir')}</button>
+    <button class="btn" data-b="off">${icons.x}${t('Devre dışı')}</button>
+    <button class="btn" data-b="fav">${icons.star}${t('Favori')}</button>
+    <button class="btn" data-b="col">${icons.collection}${t('Koleksiyona ekle')}</button>
+    ${n > 1 ? `<button class="btn" data-b="cmp" title="${esc(t('Seçili aileleri aynı metinle yan yana gösterir'))}">${icons.compare}${t('Karşılaştır')}</button>` : ''}
     <button class="btn" data-b="more">${icons.more}</button>
-    <button class="btn ghost" data-b="clear">Seçimi temizle</button>`;
+    <button class="btn ghost" data-b="clear">${t('Seçimi temizle')}</button>`;
 }
 $('#bulkBar').addEventListener('click', e => {
   const b = e.target.closest('[data-b]')?.dataset.b;
@@ -713,6 +721,7 @@ $('#bulkBar').addEventListener('click', e => {
   if (b === 'off') setActive(ids, false);
   if (b === 'fav') toggleFavorite(styles);
   if (b === 'col') collectMenu(fams, e.clientX, e.clientY);
+  if (b === 'cmp') pages.openCompare(fams);
   if (b === 'more') itemMenu([...S.selection][0], e.clientX, e.clientY);
   if (b === 'clear') { S.selection.clear(); updateSelection(); }
 });
@@ -759,10 +768,10 @@ window.addEventListener('drop', async e => {
   if (!paths.length) return;
   if (pages.current() === 'auto') { pages.autoFromPaths(paths); return; }
   reload(await api.addFolder(paths));
-  toast('Kitaplığa eklendi');
+  toast(t('Kitaplığa eklendi'));
 });
 
 boot().catch(err => {
   console.error(err);
-  $('#loading').innerHTML = `<div style="max-width:520px;text-align:center">Yükleme hatası:<br><code>${esc(err.message)}</code></div>`;
+  $('#loading').innerHTML = `<div style="max-width:520px;text-align:center">${t('Yükleme hatası:')}<br><code>${esc(err.message)}</code></div>`;
 });

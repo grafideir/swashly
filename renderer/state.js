@@ -1,5 +1,6 @@
 // Paylaşılan durum ve veri işlemleri.
 import { debounce, toast } from './ui.js';
+import { t, LANG } from './i18n.js';
 
 export const api = window.api;
 
@@ -89,7 +90,7 @@ const pending = new Map(); // id -> açılıyor mu (true) / kapanıyor mu (false
 export async function setActive(ids, on) {
   ids = ids.filter(id => on ? !S.activeSet.has(id) : S.activeSet.has(id));
   if (!ids.length) return;
-  if (!S.activationAvailable) { toast('Font aktivasyonu bu sistemde kullanılamıyor'); return; }
+  if (!S.activationAvailable) { toast(t('Font aktivasyonu bu sistemde kullanılamıyor')); return; }
   // İyimser güncelleme. İstekler ana süreçte sırayla işlenir; sonuç geldiğinde
   // hâlâ sırada bekleyen diğer isteklerin iyimser durumu korunur.
   for (const id of ids) { on ? S.activeSet.add(id) : S.activeSet.delete(id); pending.set(id, on); }
@@ -104,7 +105,7 @@ export async function setActive(ids, on) {
   syncSets();
   for (const [id, v] of pending) v ? S.activeSet.add(id) : S.activeSet.delete(id);
   emit('active');
-  if (r.errors && r.errors.length) toast('Bazı fontlar etkinleştirilemedi: ' + r.errors.slice(0, 2).join(', '));
+  if (r.errors && r.errors.length) toast(t('Bazı fontlar etkinleştirilemedi: {list}', { list: r.errors.slice(0, 2).join(', ') }));
 }
 
 export function toggleStyles(styles) {
@@ -150,7 +151,7 @@ export function addToCollection(cid, ids) {
   c.fonts = [...set];
   save('collections');
   emit('data');
-  toast(`${set.size - before} font “${c.name}” koleksiyonuna eklendi`);
+  toast(t('{n} font “{name}” koleksiyonuna eklendi', { n: set.size - before, name: c.name }));
 }
 export function removeFromCollection(cid, ids) {
   const c = S.st.collections.find(x => x.id === cid);
@@ -185,7 +186,7 @@ export function allTags() {
     if (!S.famByKey.has(k)) continue;
     for (const t of list) m.set(t, (m.get(t) || 0) + 1);
   }
-  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'tr'));
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], LANG));
 }
 export function renameTag(oldName, newName) {
   for (const k of Object.keys(S.st.tags)) {

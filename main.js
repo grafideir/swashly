@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, session, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, Tray, nativeImage, session, clipboard } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL, fileURLToPath } = require('url');
@@ -8,6 +8,7 @@ const scanner = require('./src/scanner');
 const activation = require('./src/activation');
 const sanitize = require('./src/sanitize');
 const { migrateUserData, LEGACY_NAME } = require('./src/migrate');
+const lang = require('./src/lang');
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'fontfile',
@@ -59,13 +60,18 @@ const DEFAULTS = {
   settings: {
     theme: 'dark', previewText: 'The quick brown fox jumps over the lazy dog.', size: 42,
     view: 'list', align: 'left', invert: false, color: '', bg: '', sort: 'az',
-    sidebar: true, syncFolder: '', watchFolder: '', autoActivate: true, checkUpdates: true, lastVersion: '', sectionsClosed: {}
+    sidebar: true, syncFolder: '', watchFolder: '', autoActivate: true, checkUpdates: true, lastVersion: '', sectionsClosed: {},
+    lang: 'auto', tray: true, trayHintShown: false
   }
 };
 const store = new Store(path.join(userDir, 'library.json'), DEFAULTS, {
   normalize: sanitize.libraryState,
-  onError: e => { logError('store', e); send('notice', 'Ayarlar kaydedilemedi: ' + e.message); }
+  onError: e => { logError('store', e); send('notice', M('Ayarlar kaydedilemedi: {msg}', { msg: e.message })); }
 });
+
+// Arayüz dili: ayar (auto/tr/en) ve Windows dili. Ana süreç ve sayfa aynı sonucu kullanır.
+const LANG = () => lang.resolve(store.get('settings').lang, TEST && TEST.locale ? TEST.locale : app.getLocale());
+const M = (s, vars) => lang.translate(LANG(), s, vars);
 
 const scanCachePath = path.join(userDir, 'scan-cache.json');
 let scanCache = {};
@@ -147,7 +153,7 @@ function setActive(ids, on) {
           }
         }
       } catch (e) { errors.push(f.fullName + ': ' + e.message); }
-      if (ids.length > 1) send('progress', { label: on ? 'Etkinleştiriliyor' : 'Devre dışı bırakılıyor', done, total: ids.length });
+      if (ids.length > 1) send('progress', { label: M(on ? 'Etkinleştiriliyor' : 'Devre dışı bırakılıyor'), done, total: ids.length });
     }
     send('progress', null);
     store.set('active', [...active]);
@@ -175,7 +181,7 @@ function restoreActive() {
         const file = await fileForFont(f, false);
         if (file && fs.existsSync(file) && !activation.isSystemFont(file) && await activation.activate(file)) keep.push(id);
       } catch (e) { logError('restore', e); }
-      if (list.length > 5 && done % 5 === 0) send('progress', { label: 'Etkin fontlar yükleniyor', done, total: list.length });
+      if (list.length > 5 && done % 5 === 0) send('progress', { label: M('Etkin fontlar yükleniyor'), done, total: list.length });
     }
     send('progress', null);
     store.set('active', keep);
@@ -188,7 +194,7 @@ async function scanAll() {
   const all = [];
   const seen = new Set();
   for (const folder of store.get('folders')) {
-    const label = 'Taranıyor: ' + path.basename(folder.path);
+    const label = M('Taranıyor: {name}', { name: path.basename(folder.path) });
     send('progress', { label, done: 0, total: 1 });
     try {
       const fonts = await scanner.scanFolder(folder, scanCache, (d, t) => send('progress', { label, done: d, total: t }), seen);
@@ -221,8 +227,13 @@ let updatedNotice = null;
 {
   const current = app.getVersion();
   const last = store.get('settings').lastVersion;
+  // 1.3.0'dan önceki kitaplıklar Türkçe arayüzle kullanılıyordu: Windows dili İngilizce olsa da
+  // güncellemeden sonra dil kendiliğinden değişmesin.
+  if (store.existed && (!last || newer('1.3.0', last)) && store.get('settings').lang === 'auto') {
+    store.set('settings', { ...store.get('settings'), lang: 'tr' });
+  }
   if (last !== current) {
-    if (store.existed && (!last || newer(current, last))) updatedNotice = `Swashly ${last ? last + ' → ' : ''}${current} sürümüne güncellendi`;
+    if (store.existed && (!last || newer(current, last))) updatedNotice = { s: 'Swashly {from}{to} sürümüne güncellendi', v: { from: last ? last + ' → ' : '', to: current } };
     store.set('settings', { ...store.get('settings'), lastVersion: current });
   }
 }
@@ -311,7 +322,8 @@ function snapshot() {
     downloaded: googleFonts.filter(f => google.isDownloaded(f.family, f.variant)).map(f => f.id),
     version: app.getVersion(),
     update: { ...updateState, supported: updatesSupported(), portable: PORTABLE, store: STORE },
-    notice: store.recovered ? `Ayar dosyası bozuk olduğu için sıfırlandı. Eski dosya yedeklendi: ${path.basename(store.recovered)}` : updatedNotice
+    lang: LANG(),
+    notice: store.recovered ? M('Ayar dosyası bozuk olduğu için sıfırlandı. Eski dosya yedeklendi: {file}', { file: path.basename(store.recovered) }) : updatedNotice && M(updatedNotice.s, updatedNotice.v)
   };
 }
 
@@ -525,6 +537,8 @@ const SETTABLE = {
     for (const k of ['syncFolder', 'watchFolder']) {
       if (next[k] && next[k] !== cur[k] && !pickedFolders.has(next[k])) next[k] = cur[k];
     }
+    // Ana sürecin tuttuğu değerler: sayfadaki eski kopya bunları geri almasın.
+    next.trayHintShown = cur.trayHintShown || next.trayHintShown;
     return next;
   },
   collections: v => sanitize.collections(v),
@@ -559,7 +573,7 @@ function registerIpc() {
   handle('folder:add', async (_e, given) => {
     let paths = isStrArray(given, 500) ? given : null;
     if (!paths) {
-      const r = await dialog.showOpenDialog(win, { title: 'Font klasörü ekle', properties: ['openDirectory', 'multiSelections'] });
+      const r = await dialog.showOpenDialog(win, { title: M('Font klasörü ekle'), properties: ['openDirectory', 'multiSelections'] });
       if (r.canceled) return null;
       paths = r.filePaths;
     }
@@ -599,6 +613,7 @@ function registerIpc() {
     store.set(key, SETTABLE[key](value));
     if (key === 'settings' && store.get('settings').watchFolder !== before) setupWatcher();
     if (key === 'settings' && store.get('settings').checkUpdates !== updatesBefore) scheduleUpdateChecks();
+    if (key === 'settings') updateTray();
     return true;
   });
 
@@ -624,7 +639,7 @@ function registerIpc() {
     let n = 0;
     for (const f of list) {
       n++;
-      if (n % 40 === 0) { send('progress', { label: 'Glifler aranıyor', done: n, total: list.length }); await new Promise(r => setImmediate(r)); }
+      if (n % 40 === 0) { send('progress', { label: M('Glifler aranıyor'), done: n, total: list.length }); await new Promise(r => setImmediate(r)); }
       const file = f.source === 'local' ? f.path : (google.isDownloaded(f.family, f.variant) ? google.fileFor(f.family, f.variant) : null);
       if (!file) continue;
       const key = file + '#' + (f.index || 0);
@@ -637,7 +652,7 @@ function registerIpc() {
 
   handle('export:fonts', async (_e, ids, name) => {
     if (!isStrArray(ids, 50000)) return null;
-    const r = await dialog.showOpenDialog(win, { title: 'Dışa aktarılacak klasörü seç', properties: ['openDirectory', 'createDirectory'] });
+    const r = await dialog.showOpenDialog(win, { title: M('Dışa aktarılacak klasörü seç'), properties: ['openDirectory', 'createDirectory'] });
     if (r.canceled) return null;
     const safeName = sanitize.cleanStr(typeof name === 'string' ? name : '', 100).replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '') || 'Swashly';
     const dir = path.join(r.filePaths[0], safeName);
@@ -651,7 +666,7 @@ function registerIpc() {
         const target = path.join(dir, path.basename(file));
         if (!fs.existsSync(target)) { fs.copyFileSync(file, target); count++; }
       } catch { /* */ }
-      send('progress', { label: 'Dışa aktarılıyor', done: count, total: ids.length });
+      send('progress', { label: M('Dışa aktarılıyor'), done: count, total: ids.length });
     }
     send('progress', null);
     shell.openPath(dir);
@@ -661,7 +676,7 @@ function registerIpc() {
   handle('export:css', async (_e, css, name) => {
     if (typeof css !== 'string' || css.length > 10 * 1024 * 1024) return null;
     const base = sanitize.cleanStr(typeof name === 'string' ? name : '', 100).replace(/[\\/:*?"<>|]/g, '_') || 'fonts';
-    const r = await dialog.showSaveDialog(win, { title: 'CSS kaydet', defaultPath: base + '.css', filters: [{ name: 'CSS', extensions: ['css'] }] });
+    const r = await dialog.showSaveDialog(win, { title: M('CSS kaydet'), defaultPath: base + '.css', filters: [{ name: 'CSS', extensions: ['css'] }] });
     if (r.canceled) return null;
     fs.writeFileSync(r.filePath, css);
     return r.filePath;
@@ -669,8 +684,8 @@ function registerIpc() {
 
   handle('auto:file', async () => {
     const r = await dialog.showOpenDialog(win, {
-      title: 'Belgedeki fontları etkinleştir', properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Tasarım belgeleri', extensions: [...DOC_EXT].map(e => e.slice(1)) }, { name: 'Tümü', extensions: ['*'] }]
+      title: M('Belgedeki fontları etkinleştir'), properties: ['openFile', 'multiSelections'],
+      filters: [{ name: M('Tasarım belgeleri'), extensions: [...DOC_EXT].map(e => e.slice(1)) }, { name: M('Tümü'), extensions: ['*'] }]
     });
     if (r.canceled) return null;
     const ids = [];
@@ -695,7 +710,7 @@ function registerIpc() {
   });
 
   handle('pick:folder', async (_e, title) => {
-    const r = await dialog.showOpenDialog(win, { title: sanitize.cleanStr(String(title || ''), 100) || 'Klasör seç', properties: ['openDirectory', 'createDirectory'] });
+    const r = await dialog.showOpenDialog(win, { title: sanitize.cleanStr(String(title || ''), 100) || M('Klasör seç'), properties: ['openDirectory', 'createDirectory'] });
     if (r.canceled) return null;
     pickedFolders.add(r.filePaths[0]);
     return r.filePaths[0];
@@ -733,6 +748,7 @@ function registerIpc() {
   handle('update:install', () => {
     if (updateState.state !== 'downloaded') return false;
     store.flush();
+    quitting = true; // tepsiye gizlenmek yerine gerçekten kapansın
     setImmediate(() => getUpdater().quitAndInstall(true, true)); // sessiz kur, ardından uygulamayı aç
     return true;
   });
@@ -751,6 +767,59 @@ function registerIpc() {
     else if (cmd === 'close') win.close();
     else if (cmd === 'devtools' && !app.isPackaged) win.webContents.toggleDevTools();
   });
+  // Ön yükleme betiği dili açılışta eşzamanlı ister; sayfa ilk çizimden önce doğru dilde olur.
+  ipcMain.on('lang', e => { e.returnValue = LANG(); });
+}
+
+// ---------- Sistem tepsisi ----------
+// Ayar açıkken pencereyi kapatmak uygulamayı tepsiye gizler; izleme klasörü çalışmaya devam
+// eder. Tepsi menüsündeki Çıkış, uygulamayı tamamen kapatır.
+let tray = null;
+let quitting = false;
+
+function showWindow() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function trayMenu() {
+  return Menu.buildFromTemplate([
+    { label: M('Swashly’yi aç'), click: showWindow },
+    { label: M('Tüm etkin fontları devre dışı bırak'), enabled: store.get('active').length > 0, click: async () => {
+      try { const r = await setActive(store.get('active'), false); send('active-sync', { active: r.active, recent: r.recent }); } catch (e) { logError('tray', e); }
+    } },
+    { type: 'separator' },
+    { label: M('Çıkış'), click: () => { quitting = true; app.quit(); } }
+  ]);
+}
+
+function updateTray() {
+  const want = store.get('settings').tray !== false && !(TEST && TEST.noTray);
+  if (want && !tray) {
+    try {
+      const icon = nativeImage.createFromPath(path.join(__dirname, 'renderer', 'icon.png')).resize({ width: 32, height: 32 });
+      tray = new Tray(icon);
+      tray.setToolTip('Swashly');
+      tray.on('click', showWindow);
+      tray.on('right-click', () => tray.popUpContextMenu(trayMenu()));
+    } catch (e) { logError('tray', e); tray = null; }
+  } else if (!want && tray) {
+    tray.destroy();
+    tray = null;
+  }
+}
+
+function hideToTray(e) {
+  if (quitting || !tray || store.get('settings').tray === false) return;
+  e.preventDefault();
+  win.hide();
+  const st = store.get('settings');
+  if (!st.trayHintShown) {
+    store.set('settings', { ...st, trayHintShown: true });
+    if (!TEST) try { tray.displayBalloon({ iconType: 'info', title: M('Swashly arka planda çalışıyor'), content: M('Etkin fontlar ve izleme klasörü açık kalır. Tamamen kapatmak için tepsi simgesine sağ tıklayıp Çıkış’ı seçin.') }); } catch { /* */ }
+  }
 }
 
 function openExternalSafe(url) {
@@ -791,6 +860,7 @@ function createWindow() {
   win.once('ready-to-show', () => win.show());
   win.on('maximize', () => send('maximized', true));
   win.on('unmaximize', () => send('maximized', false));
+  win.on('close', hideToTray);
   if (TEST) runTest();
 }
 
@@ -814,7 +884,7 @@ async function runTest() {
   if (!TEST.keepOpen) app.quit();
 }
 
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', showWindow);
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
@@ -829,7 +899,8 @@ app.whenReady().then(() => {
   });
   registerIpc();
   createWindow();
+  updateTray();
 });
 
-app.on('before-quit', () => { store.flush(); });
+app.on('before-quit', () => { quitting = true; store.flush(); });
 app.on('window-all-closed', () => app.quit());

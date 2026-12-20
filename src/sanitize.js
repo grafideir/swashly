@@ -103,7 +103,10 @@ function settings(v, defaults) {
     autoActivate: pick('autoActivate', isBool),
     checkUpdates: pick('checkUpdates', isBool),
     lastVersion: typeof s.lastVersion === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(s.lastVersion) ? s.lastVersion : d.lastVersion,
-    sectionsClosed: closed
+    sectionsClosed: closed,
+    lang: pick('lang', oneOf(['auto', 'tr', 'en'])),
+    tray: pick('tray', isBool),
+    trayHintShown: pick('trayHintShown', isBool)
   };
 }
 

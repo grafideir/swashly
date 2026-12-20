@@ -1,16 +1,18 @@
-// Detay, glif, otomatik aktivasyon ve ayarlar sayfaları; CSS, yazdırma.
+// Detay, karşılaştırma, glif, otomatik aktivasyon ve ayarlar sayfaları; CSS, yazdırma.
 import { icons, hydrateIcons } from './icons.js';
 import { $, $$, esc, toast, openMenu, menuAt, openModal, closeModal, prompt, copyText, confirmDialog } from './ui.js';
 import { S, api, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection, tagsOf, setTags, saveSettings, emit, syncSets } from './state.js';
 import { ensureFace, requestFace } from './fontload.js';
 import { updateStatusText } from './update.js';
+import { t, LOCALE } from './i18n.js';
 
 let ctx = null;
 let currentPage = null;
-let detail = null;   // { key, tab, styleId, glyph: {...} }
+let detail = null;   // { key, tab, styleId, glyph: {...}, axes: {...} }
+let cmp = null;      // { keys, mode, styles: {key: styleId}, text, size }
 const autoLog = [];
 
-const PAGES = { detail: '#detailPage', glyphs: '#glyphsPage', auto: '#autoPage', settings: '#settingsPage' };
+const PAGES = { detail: '#detailPage', compare: '#comparePage', glyphs: '#glyphsPage', auto: '#autoPage', settings: '#settingsPage' };
 
 export function init(c) { ctx = c; }
 export function isOpen() { return !!currentPage; }
@@ -20,6 +22,7 @@ export function hideAll() {
   for (const sel of Object.values(PAGES)) $(sel).hidden = true;
   currentPage = null;
   detail = null;
+  cmp = null;
 }
 
 export function showPage(p) {
@@ -36,12 +39,17 @@ export function refresh() {
   if (currentPage === 'detail' && detail) {
     if (S.famByKey.has(detail.key)) renderDetail(); else ctx.showFontsPage();
   }
+  if (currentPage === 'compare' && cmp) {
+    cmp.keys = cmp.keys.filter(k => S.famByKey.has(k));
+    if (cmp.keys.length) renderCompare(); else ctx.showFontsPage();
+  }
 }
 
 export function onStateChange(what) {
   if (currentPage === 'detail' && detail) {
     if (what === 'active') updateDetailDots(); else renderDetailHead();
   }
+  if (currentPage === 'compare' && cmp && what === 'active') updateCompareDots();
   if (currentPage === 'settings' && what === 'data') renderSettings();
 }
 
@@ -50,6 +58,7 @@ export function onPreviewChange() {
 }
 
 const text = () => S.st.settings.previewText || 'The quick brown fox jumps over the lazy dog.';
+const previewLang = s => (/[çğışöüÇĞİŞÖÜ]/.test(s) ? 'tr' : 'en');
 
 // =====================================================================
 // Detay sayfası
@@ -59,20 +68,25 @@ export function openDetail(key, styles) {
   if (!fam) return;
   hideAll();
   currentPage = 'detail';
-  detail = { key, tab: 'styles', subset: styles && styles.length < fam.styles.length ? styles.map(s => s.id) : null, styleId: fam.rep.id, glyph: { block: '', q: '', limit: 600, sel: null } };
+  detail = { key, tab: 'styles', subset: styles && styles.length < fam.styles.length ? styles.map(s => s.id) : null, styleId: fam.rep.id, glyph: { block: '', q: '', limit: 600, sel: null }, axes: null };
   $('#detailPage').hidden = false;
   renderDetail();
 }
 
 function famOf() { return S.famByKey.get(detail.key); }
 
+// Eksen ayarı yalnızca yerel değişken fontlarda: Google'dan indirilen dosyalar sabit stillerdir.
+const hasAxesTab = fam => fam.variable && fam.source !== 'google';
+
 function renderDetail() {
   const page = $('#detailPage');
+  const fam = famOf();
+  const tabs = [['styles', t('Stiller')], ...(hasAxesTab(fam) ? [['axes', t('Eksenler')]] : []), ['glyphs', t('Glifler')], ['info', t('Bilgi ve lisans')], ['css', 'CSS']];
   page.innerHTML = `<div class="page-head" id="dHead"></div>
-    <div class="tabs">${[['styles', 'Stiller'], ['glyphs', 'Glifler'], ['info', 'Bilgi ve lisans'], ['css', 'CSS']].map(([k, l]) =>
-      `<button class="tab ${detail.tab === k ? 'active' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div class="tabs">${tabs.map(([k, l]) =>
+      `<button class="tab ${detail.tab === k ? 'active' : ''}" data-tab="${k}">${esc(l)}</button>`).join('')}</div>
     <div class="page-body" id="dBody"></div>`;
-  $$('.tab', page).forEach(t => t.onclick = () => { detail.tab = t.dataset.tab; $$('.tab', page).forEach(x => x.classList.toggle('active', x === t)); renderDetailBody(); });
+  $$('.tab', page).forEach(b => b.onclick = () => { if (!detail) return; detail.tab = b.dataset.tab; $$('.tab', page).forEach(x => x.classList.toggle('active', x === b)); renderDetailBody(); });
   renderDetailHead();
   renderDetailBody();
 }
@@ -85,26 +99,26 @@ function renderDetailHead() {
   const fav = ids.every(id => S.favSet.has(id));
   const face = requestFace(fam.rep, true);
   ensureFace(fam.rep);
-  const src = fam.source === 'google' ? 'Google Fonts' : 'Yerel';
-  $('#dHead').innerHTML = `<button class="icon-btn" id="dBack" title="Geri (Esc)">${icons.back}</button>
+  const src = fam.source === 'google' ? 'Google Fonts' : t('Yerel');
+  $('#dHead').innerHTML = `<button class="icon-btn" id="dBack" title="${esc(t('Geri (Esc)'))}">${icons.back}</button>
     <h1 style="font-family:'${face.alias}',sans-serif">${esc(fam.family)}</h1>
-    <span class="sub">${src} · ${esc(fam.format)} · ${fam.styles.length} stil${fam.category ? ' · ' + esc(fam.category) : ''}${fam.variable ? ' · Değişken' : ''}</span>
+    <span class="sub">${src} · ${esc(fam.format)} · ${t('{n} stil', { n: fam.styles.length })}${fam.category ? ' · ' + esc(fam.category) : ''}${fam.variable ? ' · ' + t('Değişken') : ''}</span>
     <span class="grow"></span>
-    <button class="btn ${st === 'on' ? '' : 'primary'}" id="dToggle">${st === 'on' ? icons.x + 'Tümünü devre dışı bırak' : icons.check + 'Tümünü etkinleştir'}</button>
-    <button class="icon-btn" id="dFav" title="Favori">${icons[fav ? 'starFill' : 'star']}</button>
-    <button class="icon-btn" id="dCol" title="Koleksiyona ekle">${icons.collection}</button>
-    <button class="icon-btn" id="dMore" title="Diğer">${icons.more}</button>`;
+    <button class="btn ${st === 'on' ? '' : 'primary'}" id="dToggle">${st === 'on' ? icons.x + t('Tümünü devre dışı bırak') : icons.check + t('Tümünü etkinleştir')}</button>
+    <button class="icon-btn" id="dFav" title="${esc(t('Favori'))}">${icons[fav ? 'starFill' : 'star']}</button>
+    <button class="icon-btn" id="dCol" title="${esc(t('Koleksiyona ekle'))}">${icons.collection}</button>
+    <button class="icon-btn" id="dMore" title="${esc(t('Diğer'))}">${icons.more}</button>`;
   $('#dBack').onclick = () => ctx.showFontsPage();
   $('#dToggle').onclick = () => toggleStyles(fam.styles);
   $('#dFav').onclick = () => toggleFavorite(fam.styles);
-  $('#dCol').onclick = e => menuAt(e.currentTarget, [{ header: 'Koleksiyona ekle' },
+  $('#dCol').onclick = e => menuAt(e.currentTarget, [{ header: t('Koleksiyona ekle') },
     ...S.st.collections.map(c => ({ label: c.name, action: () => addToCollection(c.id, ids) })),
-    { sep: true }, { label: 'Yeni koleksiyon…', action: async () => { const n = await prompt('Yeni koleksiyon adı'); if (n) newCollection(n, ids); } }]);
+    { sep: true }, { label: t('Yeni koleksiyon…'), action: async () => { const n = await prompt(t('Yeni koleksiyon adı')); if (n) newCollection(n, ids); } }]);
   $('#dMore').onclick = e => menuAt(e.currentTarget, [
-    { label: 'Dosyaları dışa aktar…', icon: 'download', action: () => api.exportFonts(ids, fam.family).then(r => r && toast(`${r.count} dosya dışa aktarıldı`)) },
-    { label: 'Yazdır / PDF', icon: 'print', action: () => printSpecimen([{ fam, styles: fam.styles }], fam.family) },
-    { label: fam.source === 'google' ? 'Google Fonts’ta aç / dosyayı göster' : 'Dosyayı Gezgin’de göster', icon: 'folder', action: () => api.showInFolder(fam.rep.id) },
-    fam.source === 'google' ? { label: 'Google Fonts sayfası', icon: 'info', action: () => api.openUrl('https://fonts.google.com/specimen/' + fam.family.replace(/ /g, '+')) } : null
+    { label: t('Dosyaları dışa aktar…'), icon: 'download', action: () => api.exportFonts(ids, fam.family).then(r => r && toast(t('{n} dosya dışa aktarıldı', { n: r.count }))) },
+    { label: t('Yazdır / PDF'), icon: 'print', action: () => printSpecimen([{ fam, styles: fam.styles }], fam.family) },
+    { label: fam.source === 'google' ? t('Google Fonts’ta aç / dosyayı göster') : t('Dosyayı Gezgin’de göster'), icon: 'folder', action: () => api.showInFolder(fam.rep.id) },
+    fam.source === 'google' ? { label: t('Google Fonts sayfası'), icon: 'info', action: () => api.openUrl('https://fonts.google.com/specimen/' + fam.family.replace(/ /g, '+')) } : null
   ]);
 }
 
@@ -118,6 +132,7 @@ function renderDetailBody() {
   if (!body) return;
   body.classList.toggle('noselect', detail.tab === 'glyphs');
   if (detail.tab === 'styles') return renderStyles(body);
+  if (detail.tab === 'axes') return renderAxes(body);
   if (detail.tab === 'glyphs') return renderGlyphs(body);
   if (detail.tab === 'info') return renderInfo(body);
   if (detail.tab === 'css') return renderCssTab(body);
@@ -129,8 +144,8 @@ function renderStyles(body) {
   const color = st.color ? `color:${st.color};` : '';
   body.innerHTML = fam.styles.map(s => {
     const face = requestFace(s, true);
-    return `<div class="style-row" data-id="${esc(s.id)}"><div class="meta"><span class="dot ${S.activeSet.has(s.id) ? 'on' : ''}" data-act="toggle"></span><span>${esc(s.style)}</span><span class="fmt">${s.weight}${s.italic ? ' · italik' : ''}</span>${S.favSet.has(s.id) ? '<span class="star">★</span>' : ''}</div>
-      <div class="preview ${face.status === 'ready' ? '' : 'pending'}" lang="${/[çğışöüÇĞİŞÖÜ]/.test(text()) ? 'tr' : 'en'}" data-alias="${face.alias}" style="font-family:'${face.alias}',sans-serif;font-size:${st.size}px;${color}white-space:normal">${esc(text())}</div></div>`;
+    return `<div class="style-row" data-id="${esc(s.id)}"><div class="meta"><span class="dot ${S.activeSet.has(s.id) ? 'on' : ''}" data-act="toggle"></span><span>${esc(s.style)}</span><span class="fmt">${s.weight}${s.italic ? ' · ' + t('italik') : ''}</span>${S.favSet.has(s.id) ? '<span class="star">★</span>' : ''}</div>
+      <div class="preview ${face.status === 'ready' ? '' : 'pending'}" lang="${previewLang(text())}" data-alias="${face.alias}" style="font-family:'${face.alias}',sans-serif;font-size:${st.size}px;${color}white-space:normal">${esc(text())}</div></div>`;
   }).join('');
   for (const s of fam.styles) ensureFace(s);
   body.onclick = e => {
@@ -143,13 +158,65 @@ function renderStyles(body) {
     e.preventDefault();
     const f = S.byId.get(row.dataset.id);
     openMenu([
-      { label: S.activeSet.has(f.id) ? 'Devre dışı bırak' : 'Etkinleştir', action: () => toggleStyles([f]) },
-      { label: S.favSet.has(f.id) ? 'Favorilerden çıkar' : 'Favorilere ekle', action: () => toggleFavorite([f]) },
-      { label: 'Koleksiyona ekle', submenu: S.st.collections.map(c => ({ label: c.name, action: () => addToCollection(c.id, [f.id]) })).concat([{ label: 'Yeni koleksiyon…', action: async () => { const n = await prompt('Yeni koleksiyon adı'); if (n) newCollection(n, [f.id]); } }]) },
-      { label: 'Glifleri göster', action: () => { detail.styleId = f.id; detail.tab = 'glyphs'; renderDetail(); } },
-      { label: 'Dosyayı göster', action: () => api.showInFolder(f.id) }
+      { label: S.activeSet.has(f.id) ? t('Devre dışı bırak') : t('Etkinleştir'), action: () => toggleStyles([f]) },
+      { label: S.favSet.has(f.id) ? t('Favorilerden çıkar') : t('Favorilere ekle'), action: () => toggleFavorite([f]) },
+      { label: t('Koleksiyona ekle'), submenu: S.st.collections.map(c => ({ label: c.name, action: () => addToCollection(c.id, [f.id]) })).concat([{ label: t('Yeni koleksiyon…'), action: async () => { const n = await prompt(t('Yeni koleksiyon adı')); if (n) newCollection(n, [f.id]); } }]) },
+      { label: t('Glifleri göster'), action: () => { if (!detail) return; detail.styleId = f.id; detail.tab = 'glyphs'; renderDetail(); } },
+      { label: t('Dosyayı göster'), action: () => api.showInFolder(f.id) }
     ], e.clientX, e.clientY);
   };
+}
+
+// ---------- Değişken eksenler ----------
+// Kaydırıcılar fontun kendi eksen aralıklarını kullanır; önizleme font-variation-settings ile
+// anında değişir. Değerler CSS olarak kopyalanabilir.
+const AXIS_NAMES = { wght: 'Kalınlık', wdth: 'Genişlik', slnt: 'Eğim', ital: 'İtalik', opsz: 'Optik boyut', GRAD: 'Derece' };
+const fmtNum = n => String(Math.round(n * 100) / 100);
+const variationCss = values => Object.entries(values).map(([tag, v]) => `'${tag}' ${fmtNum(v)}`).join(', ');
+
+async function renderAxes(body) {
+  const fam = famOf();
+  const variable = fam.styles.filter(s => s.variable);
+  if (!variable.some(s => s.id === detail.styleId)) detail.styleId = (variable[0] || fam.rep).id;
+  body.innerHTML = `<div class="glyph-tools">${variable.length > 1 ? `<select id="axStyle">${variable.map(s => `<option value="${esc(s.id)}" ${s.id === detail.styleId ? 'selected' : ''}>${esc(s.style)}</option>`).join('')}</select>` : ''}
+    <span style="color:var(--muted);font-size:12px">${esc(t('Kaydırıcıları oynatın; önizleme anında değişir.'))}</span></div>
+    <div id="axBody"><div style="color:var(--muted)">${esc(t('Okunuyor…'))}</div></div>`;
+  if ($('#axStyle')) $('#axStyle').onchange = e => { if (!detail) return; detail.styleId = e.target.value; detail.axes = null; renderAxes(body); };
+  let d;
+  try { d = await loadDetails(detail.styleId); } catch (e) { $('#axBody').textContent = t('Dosya okunamadı: {msg}', { msg: e.message }); return; }
+  if (!body.isConnected || detail.tab !== 'axes') return;
+  const axes = Object.entries(d.axes || {}).filter(([, a]) => a && Number.isFinite(a.min) && Number.isFinite(a.max) && a.max > a.min);
+  if (!axes.length) { $('#axBody').innerHTML = `<div class="glyph-msg">${esc(t('Bu dosyada ayarlanabilir eksen bulunamadı.'))}</div>`; return; }
+  if (!d.alias) { $('#axBody').innerHTML = `<div class="glyph-msg">${esc(t('Bu font önizlenemiyor: dosya tarayıcının font denetiminden geçemedi.'))}</div>`; return; }
+  if (!detail.axes || detail.axes.id !== d.id) detail.axes = { id: d.id, values: Object.fromEntries(axes.map(([tag, a]) => [tag, a.default])) };
+  const values = detail.axes.values;
+  const st = S.st.settings;
+  const color = st.color ? `color:${st.color};` : '';
+  $('#axBody').innerHTML = `<div class="axes">${axes.map(([tag, a]) => {
+    const step = a.max - a.min > 20 ? 1 : 0.1;
+    const name = AXIS_NAMES[tag] ? t(AXIS_NAMES[tag]) : (a.name || tag);
+    return `<label class="axis"><span class="an">${esc(name)} <code>${esc(tag)}</code></span>
+      <input type="range" data-axis="${esc(tag)}" min="${a.min}" max="${a.max}" step="${step}" value="${values[tag]}">
+      <span class="av" data-av="${esc(tag)}">${fmtNum(values[tag])}</span></label>`;
+  }).join('')}</div>
+    <div class="code-actions" style="margin:4px 0 18px"><button class="btn ghost" id="axReset">${icons.reset}${t('Varsayılana dön')}</button><button class="btn" id="axCopy">${icons.copy}${t('CSS’i kopyala')}</button></div>
+    <div class="preview axis-preview" lang="${previewLang(text())}" id="axPreview" style="font-family:'${d.alias}',sans-serif;font-size:${Math.max(st.size, 48)}px;${color}">${esc(text())}</div>
+    <div class="preview axis-preview small" id="axPreview2" style="font-family:'${d.alias}',sans-serif;font-size:20px;${color}">ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ abcçdefgğhıijklmnoöprsştuüvyz 0123456789</div>`;
+  const apply = () => {
+    const css = variationCss(values);
+    $('#axPreview').style.fontVariationSettings = css;
+    $('#axPreview2').style.fontVariationSettings = css;
+    for (const [tag] of axes) { const el = $(`[data-av="${tag}"]`); if (el) el.textContent = fmtNum(values[tag]); }
+  };
+  $('#axBody').oninput = e => {
+    const tag = e.target.dataset.axis;
+    if (!tag) return;
+    values[tag] = +e.target.value;
+    apply();
+  };
+  $('#axReset').onclick = () => { if (!detail) return; detail.axes = null; renderAxes(body); };
+  $('#axCopy').onclick = () => copyText(`font-family: '${fam.family.replace(/'/g, "\\'")}';\nfont-variation-settings: ${variationCss(values)};`, t('CSS panoya kopyalandı'));
+  apply();
 }
 
 // ---------- Glifler ----------
@@ -170,7 +237,7 @@ const glyphFaceCache = new Map();
 async function loadDetails(styleId) {
   if (detail.cache && detail.cache.id === styleId) return detail.cache;
   const d = await api.details(styleId);
-  if (!d) throw new Error('Font okunamadı');
+  if (!d) throw new Error(t('Font okunamadı'));
   let alias = glyphFaceCache.get(d.file);
   if (alias === undefined) {
     // Chromium, standart dışı ya da bozuk fontları güvenlik denetiminde (OTS) reddeder.
@@ -187,8 +254,9 @@ async function loadDetails(styleId) {
   d.alias = alias;
   d.id = styleId;
   d.cps = [...new Set(d.characterSet)].filter(cp => cp >= 0x20 && cp !== 0x7f && !(cp >= 0x80 && cp < 0xa0)).sort((a, b) => a - b);
+  if (!detail) return d; // sayfa bu arada kapandı
   detail.cache = d;
-  if (detail.cache.id === styleId) S.downloaded.add(styleId);
+  S.downloaded.add(styleId);
   return d;
 }
 
@@ -208,18 +276,18 @@ async function renderGlyphs(body) {
   const fam = famOf();
   body.innerHTML = `<div class="glyph-tools">
       <select id="gStyle">${fam.styles.map(s => `<option value="${esc(s.id)}" ${s.id === detail.styleId ? 'selected' : ''}>${esc(s.style)}</option>`).join('')}</select>
-      <input id="gSearch" placeholder="Glif ara: karakter, U+00E7 …" value="${esc(detail.glyph.q)}" spellcheck="false">
-      <select id="gBlock"><option value="">Tüm bloklar</option></select>
+      <input id="gSearch" placeholder="${esc(t('Glif ara: karakter, U+00E7 …'))}" value="${esc(detail.glyph.q)}" spellcheck="false">
+      <select id="gBlock"><option value="">${esc(t('Tüm bloklar'))}</option></select>
       <span id="gCount" style="color:var(--muted);font-size:12px"></span></div>
-    <div class="glyph-layout"><div style="flex:1"><div class="glyph-grid" id="gGrid"><div style="padding:30px;color:var(--muted);background:var(--bg)">Glifler yükleniyor…</div></div><div id="gMore"></div></div><div class="glyph-inspect" id="gInspect"></div></div>`;
-  $('#gStyle').onchange = e => { detail.styleId = e.target.value; detail.glyph.sel = null; renderGlyphs(body); };
+    <div class="glyph-layout"><div style="flex:1"><div class="glyph-grid" id="gGrid"><div style="padding:30px;color:var(--muted);background:var(--bg)">${esc(t('Glifler yükleniyor…'))}</div></div><div id="gMore"></div></div><div class="glyph-inspect" id="gInspect"></div></div>`;
+  $('#gStyle').onchange = e => { if (!detail) return; detail.styleId = e.target.value; detail.glyph.sel = null; renderGlyphs(body); };
   let d;
-  try { d = await loadDetails(detail.styleId); } catch (e) { $('#gGrid').innerHTML = `<div class="glyph-msg">Glifler okunamadı: ${esc(e.message)}</div>`; return; }
+  try { d = await loadDetails(detail.styleId); } catch (e) { $('#gGrid').innerHTML = `<div class="glyph-msg">${esc(t('Glifler okunamadı: {msg}', { msg: e.message }))}</div>`; return; }
   if (!body.isConnected || detail.tab !== 'glyphs') return;
-  if (!d.alias) { $('#gGrid').innerHTML = `<div class="glyph-msg">Bu font önizlenemiyor: dosya tarayıcının font denetiminden geçemedi (bozuk ya da standart dışı olabilir). Bilgi ve lisans sekmesi yine de kullanılabilir.</div>`; return; }
+  if (!d.alias) { $('#gGrid').innerHTML = `<div class="glyph-msg">${esc(t('Bu font önizlenemiyor: dosya tarayıcının font denetiminden geçemedi (bozuk ya da standart dışı olabilir). Bilgi ve lisans sekmesi yine de kullanılabilir.'))}</div>`; return; }
   const blockSel = $('#gBlock');
   const counts = BLOCKS.map(([n, a, b]) => [n, d.cps.filter(cp => cp >= a && cp <= b).length]).filter(x => x[1]);
-  blockSel.innerHTML = `<option value="">Tüm bloklar (${d.cps.length})</option>` + counts.map(([n, c]) => `<option value="${esc(n)}" ${detail.glyph.block === n ? 'selected' : ''}>${esc(n)} (${c})</option>`).join('');
+  blockSel.innerHTML = `<option value="">${esc(t('Tüm bloklar ({n})', { n: d.cps.length }))}</option>` + counts.map(([n, c]) => `<option value="${esc(n)}" ${detail.glyph.block === n ? 'selected' : ''}>${esc(t(n))} (${c})</option>`).join('');
   const draw = () => {
     let cps = d.cps;
     const blk = BLOCKS.find(b => b[0] === detail.glyph.block);
@@ -227,10 +295,10 @@ async function renderGlyphs(body) {
     const q = parseGlyphQuery(detail.glyph.q);
     if (q) cps = cps.filter(cp => q.has(cp));
     const shown = cps.slice(0, detail.glyph.limit);
-    $('#gCount').textContent = `${cps.length} glif · toplam ${d.numGlyphs} glif (çizim)`;
+    $('#gCount').textContent = t('{n} glif · toplam {total} glif (çizim)', { n: cps.length, total: d.numGlyphs });
     $('#gGrid').innerHTML = shown.map(cp => `<div class="glyph-cell ${detail.glyph.sel === cp ? 'sel' : ''}" data-cp="${cp}"><span class="g" style="font-family:'${d.alias}'">${esc(String.fromCodePoint(cp))}</span><span class="c">${hex(cp)}</span></div>`).join('') ||
-      `<div style="padding:30px;color:var(--muted);background:var(--bg)">${q ? 'Bu fontta bu glif yok.' : 'Glif yok.'}</div>`;
-    $('#gMore').innerHTML = cps.length > shown.length ? `<button class="btn more-glyphs" id="gMoreBtn">${cps.length - shown.length} glif daha göster</button>` : '';
+      `<div style="padding:30px;color:var(--muted);background:var(--bg)">${esc(q ? t('Bu fontta bu glif yok.') : t('Glif yok.'))}</div>`;
+    $('#gMore').innerHTML = cps.length > shown.length ? `<button class="btn more-glyphs" id="gMoreBtn">${esc(t('{n} glif daha göster', { n: cps.length - shown.length }))}</button>` : '';
     if ($('#gMoreBtn')) $('#gMoreBtn').onclick = () => { detail.glyph.limit += 1200; draw(); };
     inspect(detail.glyph.sel ?? shown.find(cp => cp > 0x20) ?? shown[0]);
   };
@@ -239,9 +307,9 @@ async function renderGlyphs(body) {
     if (cp == null) { box.innerHTML = ''; return; }
     const ch = String.fromCodePoint(cp);
     box.innerHTML = `<div class="big" style="font-family:'${d.alias}'">${esc(ch)}</div>
-      <dl><dt>Unicode</dt><dd>U+${hex(cp)}</dd><dt>Ondalık</dt><dd>${cp}</dd><dt>HTML</dt><dd>&amp;#x${hex(cp)};</dd><dt>CSS</dt><dd>\\${hex(cp)}</dd><dt>JS</dt><dd>${cp > 0xffff ? `\\u{${hex(cp)}}` : `\\u${hex(cp)}`}</dd></dl>
-      <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap"><button class="btn" data-copy="${esc(ch)}">${icons.copy}Karakter</button><button class="btn" data-copy="&#x${hex(cp)};">HTML</button><button class="btn" data-copy="\\${hex(cp)}">CSS</button></div>
-      <button class="btn ghost" style="margin-top:10px" id="gFind">Bu glifi içeren fontları bul</button>`;
+      <dl><dt>Unicode</dt><dd>U+${hex(cp)}</dd><dt>${t('Ondalık')}</dt><dd>${cp}</dd><dt>HTML</dt><dd>&amp;#x${hex(cp)};</dd><dt>CSS</dt><dd>\\${hex(cp)}</dd><dt>JS</dt><dd>${cp > 0xffff ? `\\u{${hex(cp)}}` : `\\u${hex(cp)}`}</dd></dl>
+      <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap"><button class="btn" data-copy="${esc(ch)}">${icons.copy}${t('Karakter')}</button><button class="btn" data-copy="&#x${hex(cp)};">HTML</button><button class="btn" data-copy="\\${hex(cp)}">CSS</button></div>
+      <button class="btn ghost" style="margin-top:10px" id="gFind">${t('Bu glifi içeren fontları bul')}</button>`;
     $$('[data-copy]', box).forEach(b => b.onclick = () => copyText(b.dataset.copy));
     $('#gFind').onclick = () => glyphSearch(ch);
   };
@@ -253,7 +321,7 @@ async function renderGlyphs(body) {
     c.classList.add('sel');
     inspect(detail.glyph.sel);
   };
-  $('#gGrid').ondblclick = e => { const c = e.target.closest('.glyph-cell'); if (c) copyText(String.fromCodePoint(+c.dataset.cp), 'Karakter kopyalandı'); };
+  $('#gGrid').ondblclick = e => { const c = e.target.closest('.glyph-cell'); if (c) copyText(String.fromCodePoint(+c.dataset.cp), t('Karakter kopyalandı')); };
   $('#gSearch').oninput = e => { detail.glyph.q = e.target.value; detail.glyph.sel = null; draw(); };
   blockSel.onchange = e => { detail.glyph.block = e.target.value; detail.glyph.sel = null; draw(); };
   draw();
@@ -264,9 +332,9 @@ async function renderInfo(body) {
   const fam = famOf();
   const tags = tagsOf(fam.key);
   const rows = [];
-  const add = (k, v) => { if (v !== undefined && v !== null && v !== '') rows.push(`<dt>${esc(k)}</dt><dd>${v}</dd>`); };
+  const add = (k, v) => { if (v !== undefined && v !== null && v !== '') rows.push(`<dt>${esc(t(k))}</dt><dd>${v}</dd>`); };
   add('Aile', esc(fam.family));
-  add('Kaynak', fam.source === 'google' ? 'Google Fonts' : 'Yerel klasör');
+  add('Kaynak', fam.source === 'google' ? 'Google Fonts' : esc(t('Yerel klasör')));
   add('Kategori', esc(fam.category));
   add('Tasarımcı', esc(fam.designer));
   add('Stiller', fam.styles.map(s => esc(s.style)).join(', '));
@@ -276,16 +344,16 @@ async function renderInfo(body) {
     add('Alfabeler', esc((fam.subsets || []).filter(s => s !== 'menu').join(', ')));
     add('Değişken eksenler', esc(fam.rep.axes?.join(', ')));
   }
-  body.innerHTML = `<h2 class="sec">Etiketler</h2><div class="tag-editor" id="tagEd"></div>
-    <h2 class="sec">Genel</h2><dl class="info-grid">${rows.join('')}</dl>
-    <h2 class="sec">Font dosyası ve lisans</h2><div id="infoFile"><span style="color:var(--muted)">Okunuyor…</span></div>`;
+  body.innerHTML = `<h2 class="sec">${t('Etiketler')}</h2><div class="tag-editor" id="tagEd"></div>
+    <h2 class="sec">${t('Genel')}</h2><dl class="info-grid">${rows.join('')}</dl>
+    <h2 class="sec">${t('Font dosyası ve lisans')}</h2><div id="infoFile"><span style="color:var(--muted)">${esc(t('Okunuyor…'))}</span></div>`;
   renderTagEditor($('#tagEd'), fam.key, tags);
   let d;
-  try { d = await loadDetails(detail.styleId || fam.rep.id); } catch (e) { $('#infoFile').textContent = 'Dosya okunamadı: ' + e.message; return; }
+  try { d = await loadDetails(detail.styleId || fam.rep.id); } catch (e) { $('#infoFile').textContent = t('Dosya okunamadı: {msg}', { msg: e.message }); return; }
   if (!body.isConnected || detail.tab !== 'info') return;
   const n = d.names;
   const r2 = [];
-  const add2 = (k, v) => { if (v) r2.push(`<dt>${esc(k)}</dt><dd>${v}</dd>`); };
+  const add2 = (k, v) => { if (v) r2.push(`<dt>${esc(t(k))}</dt><dd>${v}</dd>`); };
   const link = u => u ? `<a data-url="${esc(/^https?:/.test(u) ? u : 'https://' + u)}">${esc(u)}</a>` : '';
   const cpSet = new Set(d.cps);
   const trOk = [...TR_CHARS].every(c => cpSet.has(c.codePointAt(0)));
@@ -304,19 +372,19 @@ async function renderInfo(body) {
   add2('Açıklama', esc(n.description));
   add2('Glif sayısı', String(d.numGlyphs));
   add2('Karakter sayısı', String(d.cps.length));
-  add2('Türkçe desteği', trOk ? '✓ Tam (ç ğ ı İ ö ş ü)' : '✗ Eksik: ' + esc([...TR_CHARS].filter(c => !cpSet.has(c.codePointAt(0))).join(' ')));
+  add2('Türkçe desteği', trOk ? esc(t('✓ Tam (ç ğ ı İ ö ş ü)')) : esc(t('✗ Eksik: {list}', { list: [...TR_CHARS].filter(c => !cpSet.has(c.codePointAt(0))).join(' ') })));
   add2('Birim/em', String(d.unitsPerEm));
-  add2('Değişken eksenler', Object.entries(d.axes || {}).map(([k, a]) => `${esc(k)} (${esc(a.name)}: ${a.min}–${a.max}, varsayılan ${a.default})`).join('<br>'));
+  add2('Değişken eksenler', Object.entries(d.axes || {}).map(([k, a]) => esc(t('{tag} ({name}: {min}–{max}, varsayılan {def})', { tag: k, name: a.name, min: a.min, max: a.max, def: a.default }))).join('<br>'));
   add2('Dosya', esc(d.file));
   $('#infoFile').innerHTML = `<dl class="info-grid">${r2.join('')}</dl>` +
-    (d.features?.length ? `<h2 class="sec">OpenType özellikleri</h2><div class="features">${d.features.map(f => `<span>${esc(f)}</span>`).join('')}</div>` : '');
+    (d.features?.length ? `<h2 class="sec">${t('OpenType özellikleri')}</h2><div class="features">${d.features.map(f => `<span>${esc(f)}</span>`).join('')}</div>` : '');
   $$('[data-url]', body).forEach(a => a.onclick = () => api.openUrl(a.dataset.url));
 }
 
 function renderTagEditor(el, key, tags) {
-  el.innerHTML = tags.map(t => `<span class="t">${esc(t)}<button data-rm="${esc(t)}">${icons.x}</button></span>`).join('') +
-    `<input placeholder="+ etiket ekle" id="tagInput" list="tagList"><datalist id="tagList">${Object.values(S.st.tags).flat().filter((v, i, a) => a.indexOf(v) === i).map(t => `<option value="${esc(t)}">`).join('')}</datalist>`;
-  el.onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { setTags(key, tags.filter(t => t !== b.dataset.rm)); renderTagEditor(el, key, tagsOf(key)); } };
+  el.innerHTML = tags.map(tag => `<span class="t">${esc(tag)}<button data-rm="${esc(tag)}">${icons.x}</button></span>`).join('') +
+    `<input placeholder="${esc(t('+ etiket ekle'))}" id="tagInput" list="tagList"><datalist id="tagList">${Object.values(S.st.tags).flat().filter((v, i, a) => a.indexOf(v) === i).map(tag => `<option value="${esc(tag)}">`).join('')}</datalist>`;
+  el.onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { setTags(key, tags.filter(x => x !== b.dataset.rm)); renderTagEditor(el, key, tagsOf(key)); } };
   const input = $('#tagInput', el);
   input.onkeydown = e => {
     if (e.key === 'Enter' && input.value.trim()) {
@@ -367,33 +435,128 @@ export function cssFor(fams) {
 function renderCssTab(body) {
   const fam = famOf();
   const c = cssFor([{ fam, styles: fam.styles }]);
-  const block = (title, code, id) => code ? `<h2 class="sec">${title}</h2><pre class="code">${esc(code)}</pre><div class="code-actions"><button class="btn" data-copyid="${id}">${icons.copy}Kopyala</button></div>` : '';
+  const block = (title, code, id) => code ? `<h2 class="sec">${title}</h2><pre class="code">${esc(code)}</pre><div class="code-actions"><button class="btn" data-copyid="${id}">${icons.copy}${t('Kopyala')}</button></div>` : '';
   const codes = { link: c.link, imp: c.imp, faces: c.faces, usage: c.usage };
-  body.innerHTML = block('HTML &lt;link&gt;', c.link, 'link') + block('CSS @import', c.imp, 'imp') + block('@font-face', c.faces, 'faces') + block('Kullanım', c.usage, 'usage') +
-    `<button class="btn primary" id="cssSave">${icons.download}.css olarak kaydet</button>`;
+  body.innerHTML = block('HTML &lt;link&gt;', c.link, 'link') + block('CSS @import', c.imp, 'imp') + block('@font-face', c.faces, 'faces') + block(t('Kullanım'), c.usage, 'usage') +
+    `<button class="btn primary" id="cssSave">${icons.download}${t('.css olarak kaydet')}</button>`;
   $$('[data-copyid]', body).forEach(b => b.onclick = () => copyText(codes[b.dataset.copyid]));
-  $('#cssSave').onclick = () => api.exportCss(c.all, fam.family.replace(/\s+/g, '-').toLowerCase()).then(p => p && toast('Kaydedildi: ' + p));
+  $('#cssSave').onclick = () => api.exportCss(c.all, fam.family.replace(/\s+/g, '-').toLowerCase()).then(p => p && toast(t('Kaydedildi: {path}', { path: p })));
 }
 
-export function copyCss(fams) { copyText(cssFor(fams).all, 'CSS panoya kopyalandı'); }
+export function copyCss(fams) { copyText(cssFor(fams).all, t('CSS panoya kopyalandı')); }
 export function exportCss(fams, name) {
-  if (!fams.length) return toast('Dışa aktarılacak font yok');
-  api.exportCss(cssFor(fams).all, (name || 'fonts').replace(/\s+/g, '-').toLowerCase()).then(p => p && toast('Kaydedildi: ' + p));
+  if (!fams.length) return toast(t('Dışa aktarılacak font yok'));
+  api.exportCss(cssFor(fams).all, (name || 'fonts').replace(/\s+/g, '-').toLowerCase()).then(p => p && toast(t('Kaydedildi: {path}', { path: p })));
 }
 
 // ---------- Yazdırma ----------
 export async function printSpecimen(fams, title) {
-  if (!fams.length) return toast('Yazdırılacak font yok');
+  if (!fams.length) return toast(t('Yazdırılacak font yok'));
   const list = fams.slice(0, 400);
-  toast('Önizleme hazırlanıyor…', 8000);
+  toast(t('Önizleme hazırlanıyor…'), 8000);
   const faces = await Promise.all(list.map(x => ensureFace(x.fam.rep)));
   await document.fonts.ready;
-  const t = text();
-  $('#print').innerHTML = `<h1>${esc(title)}</h1><div class="pmeta">${list.length} font ailesi · ${new Date().toLocaleDateString('tr-TR')} · Swashly</div>` +
-    list.map((x, i) => `<div class="spec"><div class="n">${esc(x.fam.family)} — ${x.styles.length} stil${x.fam.category ? ' · ' + esc(x.fam.category) : ''}</div>
-      <div class="l1" style="font-family:'${faces[i].alias}'">${esc(t)}</div>
+  const tx = text();
+  $('#print').innerHTML = `<h1>${esc(title)}</h1><div class="pmeta">${esc(t('{n} font ailesi', { n: list.length }))} · ${new Date().toLocaleDateString(LOCALE)} · Swashly</div>` +
+    list.map((x, i) => `<div class="spec"><div class="n">${esc(x.fam.family)} — ${esc(t('{n} stil', { n: x.styles.length }))}${x.fam.category ? ' · ' + esc(x.fam.category) : ''}</div>
+      <div class="l1" style="font-family:'${faces[i].alias}'">${esc(tx)}</div>
       <div class="l2" style="font-family:'${faces[i].alias}'">ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ abcçdefgğhıijklmnoöprsştuüvyz 0123456789 !?&amp;@</div></div>`).join('');
   setTimeout(() => window.print(), 150);
+}
+
+// =====================================================================
+// Karşılaştırma
+// =====================================================================
+// Seçilen aileler aynı metin ve boyutla alt alta ya da üst üste gösterilir. Her satırda stil
+// seçilebilir. Üst üste görünümde her font ayrı renkte, yarı saydam çizilir.
+const CMP_MAX = 8;
+const CMP_COLORS = ['#ff6b3d', '#4cc4ff', '#3fd06b', '#ffb340', '#b06bff', '#ff6bd5', '#ffe14d', '#9aa4b2'];
+
+export function openCompare(fams) {
+  const keys = [...new Set(fams.map(x => (x.fam || x).key))].filter(k => S.famByKey.has(k));
+  if (keys.length < 2) { toast(t('Karşılaştırmak için en az iki aile seçin')); return; }
+  if (keys.length > CMP_MAX) toast(t('İlk {n} aile karşılaştırılıyor', { n: CMP_MAX }));
+  hideAll();
+  currentPage = 'compare';
+  const st = S.st.settings;
+  cmp = { keys: keys.slice(0, CMP_MAX), mode: 'rows', styles: {}, text: text(), size: Math.max(st.size, 36) };
+  for (const k of cmp.keys) cmp.styles[k] = S.famByKey.get(k).rep.id;
+  $('#comparePage').hidden = false;
+  renderCompare();
+}
+
+function cmpStyle(k) {
+  const fam = S.famByKey.get(k);
+  return fam.styles.find(s => s.id === cmp.styles[k]) || fam.rep;
+}
+
+function renderCompare() {
+  const page = $('#comparePage');
+  page.innerHTML = `<div class="page-head"><button class="icon-btn" id="cBack" title="${esc(t('Geri (Esc)'))}">${icons.back}</button>
+      <h1>${t('Karşılaştır')}</h1><span class="sub">${esc(t('{n} aile', { n: cmp.keys.length }))}</span><span class="grow"></span>
+      <div class="seg cmp-mode"><button class="icon-btn ${cmp.mode === 'rows' ? 'on' : ''}" data-mode="rows" title="${esc(t('Alt alta'))}">${icons.rows}</button><button class="icon-btn ${cmp.mode === 'overlay' ? 'on' : ''}" data-mode="overlay" title="${esc(t('Üst üste'))}">${icons.layers}</button></div></div>
+    <div class="toolbar cmp-tools"><div class="ptext"><span class="ptext-ico">${icons.type}</span><input id="cText" spellcheck="false" value="${esc(cmp.text)}" placeholder="${esc(t('Önizleme metni yazın'))}"></div>
+      <div class="sizebox"><input type="range" id="cSize" min="12" max="240" value="${cmp.size}"><span class="size-label" id="cSizeLabel">${cmp.size}px</span></div></div>
+    <div class="page-body" id="cBody"></div>`;
+  $('#cBack').onclick = () => ctx.showFontsPage();
+  $$('[data-mode]', page).forEach(b => b.onclick = () => { cmp.mode = b.dataset.mode; renderCompare(); });
+  $('#cText').oninput = e => { cmp.text = e.target.value; $$('#cBody [data-cmp-text]').forEach(el => { el.textContent = cmp.text || ' '; el.lang = previewLang(cmp.text); }); };
+  const sl = $('#cSize');
+  const fill = () => sl.style.setProperty('--p', ((sl.value - sl.min) / (sl.max - sl.min) * 100) + '%');
+  fill();
+  sl.oninput = () => { cmp.size = +sl.value; $('#cSizeLabel').textContent = cmp.size + 'px'; fill(); $$('#cBody [data-cmp-text]').forEach(el => { el.style.fontSize = cmp.size + 'px'; }); };
+  renderCompareBody();
+}
+
+function renderCompareBody() {
+  const body = $('#cBody');
+  const st = S.st.settings;
+  const tx = esc(cmp.text || ' ');
+  const lang = previewLang(cmp.text);
+  const items = cmp.keys.map((k, i) => {
+    const fam = S.famByKey.get(k);
+    const s = cmpStyle(k);
+    const face = requestFace(s, true);
+    ensureFace(s);
+    return { k, i, fam, s, face, color: CMP_COLORS[i % CMP_COLORS.length] };
+  });
+  const styleSelect = x => x.fam.styles.length > 1
+    ? `<select data-style="${esc(x.k)}">${x.fam.styles.map(s => `<option value="${esc(s.id)}" ${s.id === x.s.id ? 'selected' : ''}>${esc(s.style)}</option>`).join('')}</select>`
+    : `<span class="fmt">${esc(x.s.style)}</span>`;
+  const remove = x => cmp.keys.length > 2 ? `<button class="icon-btn" data-rm="${esc(x.k)}" title="${esc(t('Karşılaştırmadan çıkar'))}">${icons.x}</button>` : '';
+  const pending = x => (x.face.status === 'ready' ? '' : ' pending');
+  if (cmp.mode === 'overlay') {
+    body.innerHTML = `<div class="cmp-legend">${items.map(x => `<div class="cmp-key" data-key="${esc(x.k)}"><i style="background:${x.color}"></i><b>${esc(x.fam.family)}</b>${styleSelect(x)}${remove(x)}</div>`).join('')}</div>
+      <div class="cmp-stage">${items.map(x => `<div class="preview cmp-layer${pending(x)}" data-cmp-text lang="${lang}" data-alias="${x.face.alias}" style="font-family:'${x.face.alias}',sans-serif;font-size:${cmp.size}px;color:${x.color}">${tx}</div>`).join('')}</div>`;
+  } else {
+    const color = st.color ? `color:${st.color};` : '';
+    body.innerHTML = items.map(x => `<div class="style-row cmp-row" data-key="${esc(x.k)}"><div class="meta"><span class="dot ${stateOf(x.fam.styles.map(s => s.id))}" data-act="toggle" title="${esc(t('Etkinleştir / devre dışı bırak'))}"></span><b class="fam" data-act="open">${esc(x.fam.family)}</b>${styleSelect(x)}<span class="grow"></span>${remove(x)}</div>
+      <div class="preview${pending(x)}" data-cmp-text lang="${lang}" data-alias="${x.face.alias}" style="font-family:'${x.face.alias}',sans-serif;font-size:${cmp.size}px;${color}white-space:normal">${tx}</div></div>`).join('');
+  }
+  body.onchange = e => {
+    const k = e.target.dataset.style;
+    if (!k) return;
+    cmp.styles[k] = e.target.value;
+    renderCompareBody();
+  };
+  body.onclick = e => {
+    const rm = e.target.closest('[data-rm]');
+    if (rm) { cmp.keys = cmp.keys.filter(k => k !== rm.dataset.rm); renderCompare(); return; }
+    const row = e.target.closest('[data-key]');
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (!row || !act) return;
+    const fam = S.famByKey.get(row.dataset.key);
+    if (act === 'toggle') toggleStyles(fam.styles);
+    if (act === 'open') openDetail(fam.key);
+  };
+}
+
+function updateCompareDots() {
+  $$('#cBody .cmp-row').forEach(r => {
+    const fam = S.famByKey.get(r.dataset.key);
+    const d = $('.dot', r);
+    if (fam && d) d.className = 'dot ' + stateOf(fam.styles.map(s => s.id));
+  });
 }
 
 // =====================================================================
@@ -422,16 +585,17 @@ export async function glyphSearch(chars) {
   $('#search').value = '';
   $('#searchClear').hidden = true;
   ctx.refreshAll();
-  toast(`${found.size} font stili bulundu`);
+  toast(t('{n} font stili bulundu', { n: found.size }));
 }
 
 function renderGlyphSearch() {
   const page = $('#glyphsPage');
-  page.innerHTML = `<div class="page-head"><h1>Glif arama</h1></div>
-    <div class="page-body"><p class="lead">Bir veya daha fazla karakter yazın; kitaplığınızda bu karakterlerin hepsini içeren fontlar listelenir. Yerel fontlar ve indirilmiş Google fontları dosyadan tam olarak taranır; indirilmemiş Google fontları alfabe desteğine göre eşleştirilir.</p>
-    <div class="glyph-tools"><input id="gsInput" placeholder="ör. ğ ş İ ₺ → ∞" style="min-width:320px;font-size:16px;height:38px" spellcheck="false"><button class="btn primary" id="gsGo">${icons.search}Ara</button></div>
-    <h2 class="sec">Hızlı aramalar</h2>
-    <div class="chips" id="gsQuick">${[['Türkçe karakterler', 'çğıİöşüÇĞÖŞÜ'], ['Türk lirası ₺', '₺'], ['Euro €', '€'], ['Kiril', 'Жя'], ['Yunanca', 'Ωλ'], ['Oklar', '→←'], ['Kesirler', '½¼'], ['Tipografik tırnak', '“”‘’'], ['Matematik', '∑∞≠']].map(([l, c]) => `<button class="chip" data-c="${esc(c)}">${esc(l)}</button>`).join('')}</div></div>`;
+  const quick = [['Türkçe karakterler', 'çğıİöşüÇĞÖŞÜ'], ['Türk lirası ₺', '₺'], ['Euro €', '€'], ['Kiril', 'Жя'], ['Yunanca', 'Ωλ'], ['Oklar', '→←'], ['Kesirler', '½¼'], ['Tipografik tırnak', '“”‘’'], ['Matematik', '∑∞≠']];
+  page.innerHTML = `<div class="page-head"><h1>${t('Glif arama')}</h1></div>
+    <div class="page-body"><p class="lead">${t('Bir veya daha fazla karakter yazın; kitaplığınızda bu karakterlerin hepsini içeren fontlar listelenir. Yerel fontlar ve indirilmiş Google fontları dosyadan tam olarak taranır; indirilmemiş Google fontları alfabe desteğine göre eşleştirilir.')}</p>
+    <div class="glyph-tools"><input id="gsInput" placeholder="${esc(t('ör. ğ ş İ ₺ → ∞'))}" style="min-width:320px;font-size:16px;height:38px" spellcheck="false"><button class="btn primary" id="gsGo">${icons.search}${t('Ara')}</button></div>
+    <h2 class="sec">${t('Hızlı aramalar')}</h2>
+    <div class="chips" id="gsQuick">${quick.map(([l, c]) => `<button class="chip" data-c="${esc(c)}">${esc(t(l))}</button>`).join('')}</div></div>`;
   const go = () => { const v = $('#gsInput').value.replace(/\s+/g, ''); if (v) glyphSearch(v); };
   $('#gsGo').onclick = go;
   $('#gsInput').onkeydown = e => { if (e.key === 'Enter') go(); };
@@ -450,7 +614,7 @@ export function logAuto(file, ids) {
 export async function autoFromFile() {
   const r = await api.autoFile();
   if (!r) return;
-  applyAutoResult('Seçilen belge', r);
+  applyAutoResult(t('Seçilen belge'), r);
 }
 export async function autoFromPaths(paths) {
   const r = await api.autoPaths(paths);
@@ -459,21 +623,24 @@ export async function autoFromPaths(paths) {
 function applyAutoResult(name, r) {
   S.st.active = r.active; S.st.recent = r.recent; syncSets(); emit('active');
   logAuto(name, r.ids);
-  toast(r.ids.length ? `${r.ids.length} font etkinleştirildi` : 'Belgede kitaplıkta olup pasif durumda olan font bulunamadı');
+  toast(r.ids.length ? t('{n} font etkinleştirildi', { n: r.ids.length }) : t('Belgede kitaplıkta olup pasif durumda olan font bulunamadı'));
 }
 
 function renderAuto() {
   const st = S.st.settings;
   const page = $('#autoPage');
-  page.innerHTML = `<div class="page-head"><h1>Otomatik aktivasyon</h1></div>
-    <div class="page-body"><p class="lead">Bir tasarım belgesindeki (PSD, AI, PDF, EPS, SVG, IDML, HTML, CSS, Sketch…) font adlarını bulur ve kitaplığınızdaki eşleşen fontları otomatik olarak etkinleştirir. İzleme klasörü seçerseniz, o klasöre kaydedilen veya açılan belgeler arka planda işlenir.</p>
-    <div class="auto-drop"><b>Belgeyi buraya bırakın</b>veya <button class="btn primary" id="autoPick" style="margin-left:6px">${icons.target}Belge seç…</button></div>
-    <div class="field"><div class="lbl"><b>İzleme klasörü</b><span>Bu klasördeki belgeler değiştikçe fontları etkinleştirir</span></div>
-      <div class="ctl">${st.watchFolder ? `<span class="path" title="${esc(st.watchFolder)}">${esc(st.watchFolder)}</span><button class="btn ghost" id="watchClear">Kaldır</button>` : ''}<button class="btn" id="watchPick">${icons.folder}${st.watchFolder ? 'Değiştir' : 'Klasör seç'}</button></div></div>
-    <h2 class="sec">Geçmiş</h2>
-    <div class="log">${autoLog.length ? autoLog.map(l => `<div><time>${l.t.toLocaleTimeString('tr-TR')}</time>${esc(l.file)} — ${l.ids.length ? l.ids.length + ' font: ' + esc(l.ids.slice(0, 8).map(id => S.byId.get(id)?.fullName || id).join(', ')) + (l.ids.length > 8 ? '…' : '') : 'yeni font yok'}</div>`).join('') : '<div style="color:var(--muted)">Henüz bir işlem yok.</div>'}</div></div>`;
+  const logLine = l => l.ids.length
+    ? t('{n} font: {list}', { n: l.ids.length, list: l.ids.slice(0, 8).map(id => S.byId.get(id)?.fullName || id).join(', ') + (l.ids.length > 8 ? '…' : '') })
+    : t('yeni font yok');
+  page.innerHTML = `<div class="page-head"><h1>${t('Otomatik aktivasyon')}</h1></div>
+    <div class="page-body"><p class="lead">${t('Bir tasarım belgesindeki (PSD, AI, PDF, EPS, SVG, IDML, HTML, CSS, Sketch…) font adlarını bulur ve kitaplığınızdaki eşleşen fontları otomatik olarak etkinleştirir. İzleme klasörü seçerseniz, o klasöre kaydedilen veya açılan belgeler arka planda işlenir.')}</p>
+    <div class="auto-drop"><b>${t('Belgeyi buraya bırakın')}</b>${t('veya')} <button class="btn primary" id="autoPick" style="margin-left:6px">${icons.target}${t('Belge seç…')}</button></div>
+    <div class="field"><div class="lbl"><b>${t('İzleme klasörü')}</b><span>${t('Bu klasördeki belgeler değiştikçe fontları etkinleştirir')}</span></div>
+      <div class="ctl">${st.watchFolder ? `<span class="path" title="${esc(st.watchFolder)}">${esc(st.watchFolder)}</span><button class="btn ghost" id="watchClear">${t('Kaldır')}</button>` : ''}<button class="btn" id="watchPick">${icons.folder}${st.watchFolder ? t('Değiştir') : t('Klasör seç')}</button></div></div>
+    <h2 class="sec">${t('Geçmiş')}</h2>
+    <div class="log">${autoLog.length ? autoLog.map(l => `<div><time>${l.t.toLocaleTimeString(LOCALE)}</time>${esc(l.file)} — ${esc(logLine(l))}</div>`).join('') : `<div style="color:var(--muted)">${t('Henüz bir işlem yok.')}</div>`}</div></div>`;
   $('#autoPick').onclick = autoFromFile;
-  $('#watchPick').onclick = async () => { const p = await api.pickFolder('İzleme klasörünü seç'); if (p) { st.watchFolder = p; await api.set('settings', st); renderAuto(); toast('Klasör izleniyor'); } };
+  $('#watchPick').onclick = async () => { const p = await api.pickFolder(t('İzleme klasörünü seç')); if (p) { st.watchFolder = p; await api.set('settings', st); renderAuto(); toast(t('Klasör izleniyor')); } };
   if ($('#watchClear')) $('#watchClear').onclick = async () => { st.watchFolder = ''; await api.set('settings', st); renderAuto(); };
 }
 
@@ -486,44 +653,57 @@ const THEMES = [['dark', 'Grafit', ['#0c0d10', '#14161a', '#ff6b3d']], ['light',
 function renderSettings() {
   const st = S.st.settings;
   const page = $('#settingsPage');
-  page.innerHTML = `<div class="page-head"><h1>Ayarlar</h1></div><div class="page-body"><div class="settings">
-    <h2 class="sec">Görünüm</h2>
-    <div class="field"><div class="lbl"><b>Renk teması</b><span>Uygulamanın tamamı için</span></div><div class="ctl themes">${THEMES.map(([k, l, c]) =>
-      `<button class="theme-swatch ${st.theme === k ? 'on' : ''}" data-theme="${k}"><div class="sw">${c.map(x => `<i style="background:${x}"></i>`).join('')}</div><span>${l}</span></button>`).join('')}</div></div>
-    <h2 class="sec">Kitaplık</h2>
-    <div class="field"><div class="lbl"><b>Font klasörleri</b><span>${S.st.folders.length} klasör · ${S.fonts.filter(f => f.source === 'local').length} yerel font</span></div>
-      <div class="ctl" style="flex-direction:column;align-items:stretch">${S.st.folders.map(f => `<div style="display:flex;gap:6px;align-items:center"><span class="path" style="flex:1" title="${esc(f.path)}">${esc(f.path)}</span><button class="btn ghost" data-rmfolder="${f.id}">Kaldır</button></div>`).join('')}
-      <div style="display:flex;gap:8px"><button class="btn" id="sAddFolder">${icons.folderPlus}Klasör ekle</button><button class="btn ghost" id="sRescan">${icons.sync}Yeniden tara</button></div></div></div>
-    <div class="field"><div class="lbl"><b>Google Fonts</b><span>${S.fonts.filter(f => f.source === 'google').length} stil · Etkinleştirilen fontlar indirilip önbelleğe alınır</span></div>
-      <div class="ctl"><label class="check"><input type="checkbox" id="sGoogle" ${S.st.providers.google !== false ? 'checked' : ''}>Sağlayıcı açık</label><button class="btn ghost" id="sGRefresh">${icons.sync}Kataloğu yenile</button></div></div>
-    <h2 class="sec">Koleksiyon senkronizasyonu</h2>
-    <div class="field"><div class="lbl"><b>Senkronizasyon klasörü</b><span>OneDrive, Google Drive veya Dropbox içinde bir klasör seçin. Koleksiyonlar, favoriler, etiketler ve koleksiyonlardaki yerel font dosyaları bu klasör aracılığıyla bilgisayarlarınız arasında eşitlenir.</span></div>
-      <div class="ctl">${st.syncFolder ? `<span class="path" title="${esc(st.syncFolder)}">${esc(st.syncFolder)}</span><button class="btn" id="sSyncNow">${icons.sync}Şimdi eşitle</button><button class="btn ghost" id="sSyncClear">Kapat</button>` : `<button class="btn" id="sSyncPick">${icons.folder}Klasör seç</button>`}</div></div>
-    <h2 class="sec">Otomatik aktivasyon</h2>
-    <div class="field"><div class="lbl"><b>İzleme klasörü</b><span>Belgelerdeki fontları otomatik etkinleştirir</span></div>
-      <div class="ctl">${st.watchFolder ? `<span class="path">${esc(st.watchFolder)}</span>` : '<span style="color:var(--muted)">Kapalı</span>'}<button class="btn ghost" id="sAuto">Ayarla</button></div></div>
-    <h2 class="sec">Güncellemeler</h2>
-    <div class="field"><div class="lbl"><b>Yeni sürümleri denetle</b><span>Açılışta ve açık kaldıkça 6 saatte bir GitHub'daki yayımlanmış sürümlere bakar. Hiçbir şey sormadan indirmez veya kurmaz.</span></div>
-      <div class="ctl"><label class="check"><input type="checkbox" id="sUpdAuto" ${st.checkUpdates !== false ? 'checked' : ''} ${S.update && S.update.store ? 'disabled' : ''}>Otomatik denetle</label><span id="sUpdState" style="color:var(--muted);font-size:12.5px">${esc(updateStatusText())}</span><button class="btn ghost" id="sUpdNow" ${S.update && S.update.supported ? '' : 'disabled'}>${icons.sync}Şimdi denetle</button></div></div>
-    <h2 class="sec">Hakkında</h2>
-    <div class="field"><div class="lbl"><b>Swashly ${esc(S.version || '')}</b><span>Açık kaynaklı font yöneticisi · MIT lisansı</span></div><div class="ctl" style="color:var(--muted);font-size:12.5px">Aktivasyon: ${S.activationAvailable ? 'Windows GDI (kurulumsuz, oturum boyunca)' : 'kullanılamıyor'} · ${S.families.length} aile / ${S.fonts.length} stil</div></div>
+  const langOpt = (v, l) => `<option value="${v}" ${(st.lang || 'auto') === v ? 'selected' : ''}>${l}</option>`;
+  page.innerHTML = `<div class="page-head"><h1>${t('Ayarlar')}</h1></div><div class="page-body"><div class="settings">
+    <h2 class="sec">${t('Görünüm')}</h2>
+    <div class="field"><div class="lbl"><b>${t('Renk teması')}</b><span>${t('Uygulamanın tamamı için')}</span></div><div class="ctl themes">${THEMES.map(([k, l, c]) =>
+      `<button class="theme-swatch ${st.theme === k ? 'on' : ''}" data-theme="${k}"><div class="sw">${c.map(x => `<i style="background:${x}"></i>`).join('')}</div><span>${esc(t(l))}</span></button>`).join('')}</div></div>
+    <div class="field"><div class="lbl"><b>${t('Dil · Language')}</b><span>${t('Değiştirince arayüz yeniden yüklenir')}</span></div>
+      <div class="ctl"><select id="sLang" style="max-width:260px">${langOpt('auto', esc(t('Otomatik (Windows dili)')))}${langOpt('tr', 'Türkçe')}${langOpt('en', 'English')}</select></div></div>
+    <h2 class="sec">${t('Kitaplık')}</h2>
+    <div class="field"><div class="lbl"><b>${t('Font klasörleri')}</b><span>${esc(t('{folders} klasör · {fonts} yerel font', { folders: S.st.folders.length, fonts: S.fonts.filter(f => f.source === 'local').length }))}</span></div>
+      <div class="ctl" style="flex-direction:column;align-items:stretch">${S.st.folders.map(f => `<div style="display:flex;gap:6px;align-items:center"><span class="path" style="flex:1" title="${esc(f.path)}">${esc(f.path)}</span><button class="btn ghost" data-rmfolder="${f.id}">${t('Kaldır')}</button></div>`).join('')}
+      <div style="display:flex;gap:8px"><button class="btn" id="sAddFolder">${icons.folderPlus}${t('Klasör ekle')}</button><button class="btn ghost" id="sRescan">${icons.sync}${t('Yeniden tara')}</button></div></div></div>
+    <div class="field"><div class="lbl"><b>Google Fonts</b><span>${esc(t('{n} stil · Etkinleştirilen fontlar indirilip önbelleğe alınır', { n: S.fonts.filter(f => f.source === 'google').length }))}</span></div>
+      <div class="ctl"><label class="check"><input type="checkbox" id="sGoogle" ${S.st.providers.google !== false ? 'checked' : ''}>${t('Sağlayıcı açık')}</label><button class="btn ghost" id="sGRefresh">${icons.sync}${t('Kataloğu yenile')}</button></div></div>
+    <h2 class="sec">${t('Koleksiyon senkronizasyonu')}</h2>
+    <div class="field"><div class="lbl"><b>${t('Senkronizasyon klasörü')}</b><span>${t('OneDrive, Google Drive veya Dropbox içinde bir klasör seçin. Koleksiyonlar, favoriler, etiketler ve koleksiyonlardaki yerel font dosyaları bu klasör aracılığıyla bilgisayarlarınız arasında eşitlenir.')}</span></div>
+      <div class="ctl">${st.syncFolder ? `<span class="path" title="${esc(st.syncFolder)}">${esc(st.syncFolder)}</span><button class="btn" id="sSyncNow">${icons.sync}${t('Şimdi eşitle')}</button><button class="btn ghost" id="sSyncClear">${t('Kapat')}</button>` : `<button class="btn" id="sSyncPick">${icons.folder}${t('Klasör seç')}</button>`}</div></div>
+    <h2 class="sec">${t('Otomatik aktivasyon')}</h2>
+    <div class="field"><div class="lbl"><b>${t('İzleme klasörü')}</b><span>${t('Belgelerdeki fontları otomatik etkinleştirir')}</span></div>
+      <div class="ctl">${st.watchFolder ? `<span class="path">${esc(st.watchFolder)}</span>` : `<span style="color:var(--muted)">${t('Kapalı')}</span>`}<button class="btn ghost" id="sAuto">${t('Ayarla')}</button></div></div>
+    <h2 class="sec">${t('Sistem tepsisi')}</h2>
+    <div class="field"><div class="lbl"><b>${t('Kapatınca tepside çalışsın')}</b><span>${t('Pencereyi kapattığınızda Swashly saatin yanındaki simgede çalışmaya devam eder; izleme klasörü işlemeyi sürdürür. Tamamen kapatmak için simgeye sağ tıklayıp Çıkış’ı seçin.')}</span></div>
+      <div class="ctl"><label class="check"><input type="checkbox" id="sTray" ${st.tray !== false ? 'checked' : ''}>${t('Tepsi açık')}</label></div></div>
+    <h2 class="sec">${t('Güncellemeler')}</h2>
+    <div class="field"><div class="lbl"><b>${t('Yeni sürümleri denetle')}</b><span>${t('Açılışta ve açık kaldıkça 6 saatte bir GitHub’daki yayımlanmış sürümlere bakar. Hiçbir şey sormadan indirmez veya kurmaz.')}</span></div>
+      <div class="ctl"><label class="check"><input type="checkbox" id="sUpdAuto" ${st.checkUpdates !== false ? 'checked' : ''} ${S.update && S.update.store ? 'disabled' : ''}>${t('Otomatik denetle')}</label><span id="sUpdState" style="color:var(--muted);font-size:12.5px">${esc(updateStatusText())}</span><button class="btn ghost" id="sUpdNow" ${S.update && S.update.supported ? '' : 'disabled'}>${icons.sync}${t('Şimdi denetle')}</button></div></div>
+    <h2 class="sec">${t('Hakkında')}</h2>
+    <div class="field"><div class="lbl"><b>Swashly ${esc(S.version || '')}</b><span>${t('Açık kaynaklı font yöneticisi · MIT lisansı')}</span></div><div class="ctl" style="color:var(--muted);font-size:12.5px">${esc(t('Aktivasyon: {how}', { how: S.activationAvailable ? t('Windows GDI (kurulumsuz, oturum boyunca)') : t('kullanılamıyor') }))} · ${esc(t('{f} aile / {s} stil', { f: S.families.length, s: S.fonts.length }))}</div></div>
   </div></div>`;
   page.onclick = async e => {
     const th = e.target.closest('[data-theme]');
     if (th) { st.theme = th.dataset.theme; saveSettings(); document.body.className = document.body.className.replace(/\btheme-\S+/g, '').trim() + ' theme-' + st.theme; renderSettings(); return; }
     const rm = e.target.closest('[data-rmfolder]');
-    if (rm) { if (await confirmDialog('Klasörü kaldır', 'Klasör kitaplıktan kaldırılsın mı? Dosyalar diskte kalır.', 'Kaldır')) ctx.reload(await api.removeFolder(rm.dataset.rmfolder)); return; }
+    if (rm) { if (await confirmDialog(t('Klasörü kaldır'), t('Klasör kitaplıktan kaldırılsın mı? Dosyalar diskte kalır.'), t('Kaldır'))) ctx.reload(await api.removeFolder(rm.dataset.rmfolder)); return; }
     const id = e.target.closest('button')?.id;
     if (id === 'sAddFolder') ctx.reload(await api.addFolder());
     if (id === 'sRescan') ctx.reload(await api.rescan());
-    if (id === 'sGRefresh') { $('#loading').hidden = false; ctx.reload(await api.refreshProvider()); $('#loading').hidden = true; toast('Google kataloğu güncellendi'); }
-    if (id === 'sSyncPick') { const p = await api.pickFolder('Senkronizasyon klasörünü seç'); if (p) { st.syncFolder = p; await api.set('settings', st); const r = await api.syncNow(); if (r && !r.error) ctx.reload(r); toast('Senkronizasyon açıldı'); renderSettings(); } }
-    if (id === 'sSyncNow') { const r = await api.syncNow(); if (r && r.error) toast('Hata: ' + r.error); else { ctx.reload(r); toast('Eşitlendi'); } }
+    if (id === 'sGRefresh') { $('#loading').hidden = false; ctx.reload(await api.refreshProvider()); $('#loading').hidden = true; toast(t('Google kataloğu güncellendi')); }
+    if (id === 'sSyncPick') { const p = await api.pickFolder(t('Senkronizasyon klasörünü seç')); if (p) { st.syncFolder = p; await api.set('settings', st); const r = await api.syncNow(); if (r && !r.error) ctx.reload(r); toast(t('Senkronizasyon açıldı')); renderSettings(); } }
+    if (id === 'sSyncNow') { const r = await api.syncNow(); if (r && r.error) toast(t('Hata: {msg}', { msg: r.error })); else { ctx.reload(r); toast(t('Eşitlendi')); } }
     if (id === 'sSyncClear') { st.syncFolder = ''; await api.set('settings', st); renderSettings(); }
     if (id === 'sUpdNow') api.updateCheck();
     if (id === 'sAuto') { showPage('auto'); $$('.rail-btn[data-page]').forEach(x => x.classList.toggle('active', x.dataset.page === 'auto')); }
   };
   $('#sUpdAuto').onchange = async e => { st.checkUpdates = e.target.checked; await api.set('settings', st); };
+  $('#sTray').onchange = async e => { st.tray = e.target.checked; await api.set('settings', st); };
+  $('#sLang').onchange = async e => {
+    st.lang = e.target.value;
+    await api.set('settings', st);
+    // Ana süreç dili yeniden çözer; sayfa yeni dille baştan çizilir.
+    location.reload();
+  };
   $('#sGoogle').onchange = async e => { $('#loading').hidden = false; ctx.reload(await api.toggleProvider('google', e.target.checked)); $('#loading').hidden = true; };
 }
 
@@ -533,7 +713,10 @@ function renderSettings() {
 export function showHelp() {
   const k = [['Ara', 'Ctrl+F'], ['Önizleme metnini düzenle', 'Ctrl+T'], ['Liste / ızgara', 'Ctrl+G'], ['Kenar çubuğu', 'Ctrl+B'], ['Klasör ekle', 'Ctrl+O'], ['Ayarlar', 'Ctrl+,'],
     ['Tümünü seç', 'Ctrl+A'], ['Çoklu seçim', 'Ctrl+tık / Shift+tık'], ['Boyutu büyüt / küçült', '+ / −'], ['Kapat / geri', 'Esc']];
-  openModal(`<h2>Kısayollar ve ipuçları</h2><table>${k.map(([a, b]) => `<tr><td>${a}</td><td>${b.split(' / ').map(x => `<kbd>${esc(x)}</kbd>`).join(' / ')}</td></tr>`).join('')}</table>
-    <p class="lead" style="margin-top:16px">• Fontun sağındaki anahtar: etkinleştir / devre dışı bırak (kurulum yapmadan).<br>• Fontları sürükleyip kenar çubuğundaki koleksiyonlara, favorilere veya etiketlere bırakabilirsiniz.<br>• Koleksiyon adına çift tıklayarak yeniden adlandırın; sağ tık ile dışa aktarma, CSS ve yazdırma seçenekleri.<br>• Klasörleri veya font dosyalarını pencereye sürükleyerek kitaplığa ekleyin.</p>
-    <div class="foot"><button class="btn primary" id="helpOk">Tamam</button></div>`, m => { $('#helpOk', m).onclick = closeModal; });
+  const tips = ['• Fontun sağındaki anahtar: etkinleştir / devre dışı bırak (kurulum yapmadan).', '• Fontları sürükleyip kenar çubuğundaki koleksiyonlara, favorilere veya etiketlere bırakabilirsiniz.',
+    '• Birden çok aileyi seçip “Karşılaştır” ile aynı metinle yan yana görebilirsiniz.', '• Koleksiyon adına çift tıklayarak yeniden adlandırın; sağ tık ile dışa aktarma, CSS ve yazdırma seçenekleri.',
+    '• Klasörleri veya font dosyalarını pencereye sürükleyerek kitaplığa ekleyin.'];
+  openModal(`<h2>${t('Kısayollar ve ipuçları')}</h2><table>${k.map(([a, b]) => `<tr><td>${esc(t(a))}</td><td>${t(b).split(' / ').map(x => `<kbd>${esc(x)}</kbd>`).join(' / ')}</td></tr>`).join('')}</table>
+    <p class="lead" style="margin-top:16px">${tips.map(x => esc(t(x))).join('<br>')}</p>
+    <div class="foot"><button class="btn primary" id="helpOk">${t('Tamam')}</button></div>`, m => { $('#helpOk', m).onclick = closeModal; });
 }

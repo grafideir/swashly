@@ -1,4 +1,5 @@
 import { icons, hydrateIcons } from './icons.js';
+import { t } from './i18n.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -105,9 +106,9 @@ export function openModal(html, setup) {
 }
 export function closeModal() { $('#modal').hidden = true; $('#modal').innerHTML = ''; }
 
-export function prompt(title, value = '', okLabel = 'Tamam') {
+export function prompt(title, value = '', okLabel = t('Tamam')) {
   return new Promise(resolve => {
-    openModal(`<h2>${esc(title)}</h2><input type="text" id="pmInput" value="${esc(value)}"><div class="foot"><button class="btn ghost" id="pmCancel">Vazgeç</button><button class="btn primary" id="pmOk">${esc(okLabel)}</button></div>`, m => {
+    openModal(`<h2>${esc(title)}</h2><input type="text" id="pmInput" value="${esc(value)}"><div class="foot"><button class="btn ghost" id="pmCancel">${esc(t('Vazgeç'))}</button><button class="btn primary" id="pmOk">${esc(okLabel)}</button></div>`, m => {
       const input = $('#pmInput', m);
       input.focus(); input.select();
       const done = v => { closeModal(); resolve(v); };
@@ -118,15 +119,15 @@ export function prompt(title, value = '', okLabel = 'Tamam') {
   });
 }
 
-export function confirmDialog(title, text, okLabel = 'Evet') {
+export function confirmDialog(title, text, okLabel = t('Evet')) {
   return new Promise(resolve => {
-    openModal(`<h2>${esc(title)}</h2><p class="lead">${esc(text)}</p><div class="foot"><button class="btn ghost" id="cfNo">Vazgeç</button><button class="btn primary" id="cfYes">${esc(okLabel)}</button></div>`, m => {
+    openModal(`<h2>${esc(title)}</h2><p class="lead">${esc(text)}</p><div class="foot"><button class="btn ghost" id="cfNo">${esc(t('Vazgeç'))}</button><button class="btn primary" id="cfYes">${esc(okLabel)}</button></div>`, m => {
       $('#cfYes', m).onclick = () => { closeModal(); resolve(true); };
       $('#cfNo', m).onclick = () => { closeModal(); resolve(false); };
     });
   });
 }
 
-export async function copyText(text, msg = 'Panoya kopyalandı') {
-  try { if (!(await window.api.copyText(String(text)))) throw new Error(); toast(msg); } catch { toast('Kopyalanamadı'); }
+export async function copyText(text, msg = t('Panoya kopyalandı')) {
+  try { if (!(await window.api.copyText(String(text)))) throw new Error(); toast(msg); } catch { toast(t('Kopyalanamadı')); }
 }
