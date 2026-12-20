@@ -755,6 +755,7 @@ function registerIpc() {
     if (updateState.state !== 'downloaded') return false;
     store.flush();
     quitting = true; // tepsiye gizlenmek yerine gerçekten kapansın
+    installingUpdate = true; // kurulum hemen başlasın; fontlar yeni sürüm açılınca yeniden yüklenir
     setImmediate(() => getUpdater().quitAndInstall(true, true)); // sessiz kur, ardından uygulamayı aç
     return true;
   });
@@ -815,6 +816,10 @@ function setStartup(on) {
 // eder. Tepsi menüsündeki Çıkış, uygulamayı tamamen kapatır.
 let tray = null;
 let quitting = false;
+// Çıkışta fontları kapatma: Windows kapanırken ve güncelleme kurulurken yapılmaz.
+let sessionEnding = false;
+let installingUpdate = false;
+let deactivatedOnQuit = false;
 
 function showWindow() {
   if (!win || win.isDestroyed()) return;
@@ -915,8 +920,8 @@ function createWindow() {
   win.on('unmaximize', () => send('maximized', false));
   win.on('close', hideToTray);
   // Windows kapanırken veya oturum kapanırken tepsiye gizlenme: kapanmayı engellememeli.
-  win.on('query-session-end', () => { quitting = true; });
-  win.on('session-end', () => { quitting = true; });
+  win.on('query-session-end', () => { quitting = true; sessionEnding = true; });
+  win.on('session-end', () => { quitting = true; sessionEnding = true; });
   if (TEST) runTest();
 }
 
@@ -938,6 +943,7 @@ async function runTest() {
     }
     if (step.shot) { const img = await win.webContents.capturePage(); fs.writeFileSync(step.shot, img.toPNG()); console.log('[shot]', step.shot); }
   }
+  if (TEST.simulateSessionEnd) win.emit('session-end');
   if (TEST.reportWindow) {
     const bg = win.getBackgroundColor().toLowerCase().replace(/^#ff([0-9a-f]{6})$/, '#$1');
     console.log('[test] window', JSON.stringify({ visible: win.isVisible(), minimized: win.isMinimized(), tray: !!tray, bg }));
@@ -965,5 +971,38 @@ app.whenReady().then(() => {
   updateTray();
 });
 
-app.on('before-quit', () => { quitting = true; store.flush(); });
+// Çıkınca fontları kapat: bu oturumda yüklenen dosyalar Windows'tan kaldırılır. Kayıtlı etkin
+// listesi değişmez; bir sonraki açılışta yeniden yüklenir. Süre sınırı aşılırsa yine çıkılır.
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function deactivateAllOnQuit(deadlineMs) {
+  const end = Date.now() + deadlineMs;
+  const work = exclusive(async () => {
+    const files = activation.loadedFiles();
+    const show = win && !win.isDestroyed() && win.isVisible();
+    let done = 0;
+    for (const file of files) {
+      if (Date.now() >= end) break;
+      if (TEST && TEST.deactivateDelay) await sleep(TEST.deactivateDelay);
+      try { await activation.deactivate(file); done++; } catch (e) { logError('quit', e); }
+      if (show) send('progress', { label: M('Fontlar kapatılıyor'), done, total: files.length });
+    }
+    await Promise.race([activation.flushBroadcast(), sleep(2000)]);
+    if (done < files.length) logError('quit', new Error(`süre doldu: ${files.length - done} font yüklü kaldı`));
+    return done;
+  });
+  // Sırada uzun bir iş varsa (tarama, açılışta yükleme) çıkış süre sınırını aşmasın.
+  return Promise.race([work, sleep(deadlineMs + 3000).then(() => -1)]);
+}
+
+app.on('before-quit', e => {
+  quitting = true;
+  store.flush();
+  if (deactivatedOnQuit || sessionEnding || installingUpdate) return;
+  if (!store.get('settings').deactivateOnQuit || !activation.loadedFiles().length) return;
+  deactivatedOnQuit = true;
+  e.preventDefault();
+  deactivateAllOnQuit((TEST && TEST.quitDeadline) || 10000)
+    .catch(err => { logError('quit', err); return -1; })
+    .then(n => { if (TEST) console.log('[test] quit-deactivated', n); app.quit(); });
+});
 app.on('window-all-closed', () => app.quit());

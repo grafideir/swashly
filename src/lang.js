@@ -4,6 +4,7 @@ const EN = {
   'Etkinleştiriliyor': 'Activating',
   'Devre dışı bırakılıyor': 'Deactivating',
   'Etkin fontlar yükleniyor': 'Loading active fonts',
+  'Fontlar kapatılıyor': 'Turning fonts off',
   'Taranıyor: {name}': 'Scanning: {name}',
   'Swashly {from}{to} sürümüne güncellendi': 'Swashly updated {from}to {to}',
   'Ayar dosyası bozuk olduğu için sıfırlandı. Eski dosya yedeklendi: {file}': 'The settings file was damaged and has been reset. The old file was backed up as {file}',

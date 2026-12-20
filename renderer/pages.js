@@ -800,6 +800,8 @@ function renderSettings() {
       <div class="ctl"><label class="check"><input type="checkbox" id="sStartup" data-loading="1" disabled>${t('Açılışta başlat')}</label></div></div>
     <div class="field"><div class="lbl"><b>${t('Kapatınca tepside çalışsın')}</b><span>${t('Pencereyi kapattığınızda Swashly saatin yanındaki simgede çalışmaya devam eder; izleme klasörü işlemeyi sürdürür. Tamamen kapatmak için simgeye sağ tıklayıp Çıkış’ı seçin.')}</span></div>
       <div class="ctl"><label class="check"><input type="checkbox" id="sTray" ${st.tray !== false ? 'checked' : ''}>${t('Tepsi açık')}</label></div></div>
+    <div class="field"><div class="lbl"><b>${t('Çıkınca fontları kapat')}</b><span>${t('Swashly tamamen kapanınca etkin fontlar Windows’tan kaldırılır ve bir sonraki açılışta yeniden yüklenir. Windows kapanırken ve güncelleme kurulurken yapılmaz.')}</span></div>
+      <div class="ctl"><label class="check"><input type="checkbox" id="sDeactQuit" ${st.deactivateOnQuit ? 'checked' : ''}>${t('Çıkışta kaldır')}</label></div></div>
     <h2 class="sec">${t('Güncellemeler')}</h2>
     <div class="field"><div class="lbl"><b>${t('Yeni sürümleri denetle')}</b><span>${t('Açılışta ve açık kaldıkça 6 saatte bir GitHub’daki yayımlanmış sürümlere bakar. Hiçbir şey sormadan indirmez veya kurmaz.')}</span></div>
       <div class="ctl"><label class="check"><input type="checkbox" id="sUpdAuto" ${st.checkUpdates !== false ? 'checked' : ''} ${S.update && S.update.store ? 'disabled' : ''}>${t('Otomatik denetle')}</label><span id="sUpdState" style="color:var(--muted);font-size:12.5px">${esc(updateStatusText())}</span><button class="btn ghost" id="sUpdNow" ${S.update && S.update.supported ? '' : 'disabled'}>${icons.sync}${t('Şimdi denetle')}</button></div></div>
@@ -823,6 +825,7 @@ function renderSettings() {
   };
   $('#sUpdAuto').onchange = async e => { st.checkUpdates = e.target.checked; await api.set('settings', st); };
   $('#sTray').onchange = async e => { st.tray = e.target.checked; await api.set('settings', st); };
+  $('#sDeactQuit').onchange = async e => { st.deactivateOnQuit = e.target.checked; await api.set('settings', st); };
   // Başlangıç kaydının gerçek durumu Windows'tan okunur (Görev Yöneticisi'nde kapatılmış olabilir).
   api.startupStatus().then(s => {
     const box = $('#sStartup');

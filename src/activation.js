@@ -9,6 +9,7 @@ const path = require('path');
 
 let api = null;
 let broadcastTimer = null;
+let broadcastPending = false;
 
 function init() {
   if (api !== null) return api;
@@ -45,16 +46,30 @@ function isSystemFont(file) {
 
 const loaded = new Set();
 
+// HWND_BROADCAST = 0xffff, WM_FONTCHANGE = 0x001D, SMTO_ABORTIFHUNG = 2
+function sendFontChange(done = () => {}) {
+  const a = init();
+  if (!a) return done();
+  a.send.async(0xffff, 0x001d, 0, 0, 2, 1500, [0], () => done());
+}
+
 function broadcast() {
   clearTimeout(broadcastTimer);
-  broadcastTimer = setTimeout(() => {
-    const a = init();
-    if (!a) return;
-    const out = [0];
-    // HWND_BROADCAST = 0xffff, WM_FONTCHANGE = 0x001D, SMTO_ABORTIFHUNG = 2
-    a.send.async(0xffff, 0x001d, 0, 0, 2, 1500, out, () => {});
-  }, 250);
+  broadcastPending = true;
+  broadcastTimer = setTimeout(() => { broadcastPending = false; sendFontChange(); }, 250);
 }
+
+// Bekleyen "fontlar değişti" duyurusunu hemen gönderir (çıkışta zamanlayıcı beklenmez).
+// Duyuru bitince çözülür; bekleyen duyuru yoksa hemen çözülür.
+function flushBroadcast() {
+  if (!broadcastPending) return Promise.resolve();
+  clearTimeout(broadcastTimer);
+  broadcastPending = false;
+  return new Promise(resolve => sendFontChange(resolve));
+}
+
+// Bu süreçte Windows'a yüklenen dosyalar (deactivate'in kabul ettiği biçimde).
+function loadedFiles() { return [...loaded]; }
 
 async function activate(file) {
   const a = init();
@@ -82,4 +97,4 @@ async function deactivate(file) {
 
 function isAvailable() { return !!init(); }
 
-module.exports = { activate, deactivate, isAvailable, isSystemFont };
+module.exports = { activate, deactivate, isAvailable, isSystemFont, loadedFiles, flushBroadcast };

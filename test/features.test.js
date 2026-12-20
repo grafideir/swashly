@@ -7,6 +7,19 @@ const { allKeys } = require('./i18n-keys');
 
 const TR_LETTERS = /[çğışöüÇĞİŞÖÜ]/;
 const readLib = ctx => JSON.parse(fs.readFileSync(path.join(ctx.userData, 'library.json'), 'utf8'));
+// Çıkışta kapatma testleri: n yerel font ve isteğe bağlı ayar.
+const quitLibrary = (ctx, n, on) => {
+  const dir = path.join(ctx.dir, 'quit');
+  uniqueFonts(dir, n, 'Qx');
+  ctx.writeLibrary({ folders: [{ id: 'f1', path: dir }], settings: { deactivateOnQuit: on } });
+};
+// Yerel fontların hepsini etkinleştirir; uygulama son adımdan sonra kendisi çıkar.
+const quitActivate = async (v, h) => {
+  await h.booted();
+  const ids = h.local(await window.api.init()).map(f => f.id);
+  const r = await window.api.activate(ids, true);
+  return { ids, active: r.active };
+};
 
 // Sayfada görünen metinlerde (ve title/placeholder'larda) Türkçe harf arar. Fontların kendi
 // önizlemeleri, glif listeleri, dosya yolları ve dil seçicideki "Türkçe" sayılmaz.
@@ -611,6 +624,68 @@ module.exports = [
       const w = line ? JSON.parse(line.slice(line.indexOf('{'))) : {};
       t.equal(w.visible, false, 'pencere gösterilmedi');
       t.equal(w.tray, true, 'tepsi simgesi var');
+    }
+  },
+  {
+    name: 'çıkışta kapatma: fontlar kaldırılır, etkin listesi korunur',
+    timeout: 60,
+    prepare: ctx => quitLibrary(ctx, 2, false),
+    steps: [{
+      js: async (v, h) => {
+        await h.booted();
+        const ids = h.local(await window.api.init()).map(f => f.id);
+        const r = await window.api.activate(ids, true);
+        document.querySelector('.rail-btn[data-page="settings"]').click();
+        const box = await h.until(() => document.getElementById('sDeactQuit'), 5000);
+        box.click();
+        await h.sleep(300);
+        return { ids, active: r.active, setting: (await window.api.init()).state.settings.deactivateOnQuit };
+      }
+    }],
+    check(r, t, ctx) {
+      const o = t.step(r, 0, 'etkinleştirme');
+      t.equal((o.active || []).length, 2, 'iki font etkinleştirildi');
+      t.equal(o.setting, true, 'Ayarlar\'daki kutu ayarı açtı');
+      t.ok(ctx.log.some(l => /\[test\] quit-deactivated 2$/.test(l)), 'çıkışta iki font Windows\'tan kaldırıldı');
+      const lib = readLib(ctx);
+      t.ok((o.ids || []).length === 2 && o.ids.every(id => lib.active.includes(id)), 'etkin listesi korundu (bir sonraki açılışta yeniden yüklenir)');
+      t.equal(lib.settings.deactivateOnQuit, true, 'ayar kaydedildi');
+    }
+  },
+  {
+    name: 'çıkışta kapatma: ayar kapalıyken dokunulmaz',
+    timeout: 60,
+    prepare: ctx => quitLibrary(ctx, 2, false),
+    steps: [{ js: quitActivate }],
+    check(r, t, ctx) {
+      t.equal((t.step(r, 0, 'etkinleştirme').active || []).length, 2, 'iki font etkinleştirildi');
+      t.ok(!ctx.log.some(l => l.includes('quit-deactivated')), 'çıkışta fontlara dokunulmadı');
+      t.equal(readLib(ctx).active.length, 2, 'etkin listesi aynı');
+    }
+  },
+  {
+    name: 'çıkışta kapatma: Windows kapanırken yapılmaz',
+    timeout: 60,
+    prepare(ctx) { quitLibrary(ctx, 2, true); ctx.config = { simulateSessionEnd: true }; },
+    steps: [{ js: quitActivate }],
+    check(r, t, ctx) {
+      t.equal((t.step(r, 0, 'etkinleştirme').active || []).length, 2, 'iki font etkinleştirildi');
+      t.ok(!ctx.log.some(l => l.includes('quit-deactivated')), 'oturum kapanırken fontlara dokunulmadı');
+      t.equal(readLib(ctx).active.length, 2, 'etkin listesi aynı');
+    }
+  },
+  {
+    name: 'çıkışta kapatma: süre sınırında yine çıkar',
+    timeout: 60,
+    prepare(ctx) { quitLibrary(ctx, 3, true); ctx.config = { deactivateDelay: 700, quitDeadline: 1000 }; },
+    steps: [{ js: quitActivate }],
+    check(r, t, ctx) {
+      t.equal((t.step(r, 0, 'etkinleştirme').active || []).length, 3, 'üç font etkinleştirildi');
+      const line = ctx.log.find(l => l.includes('[test] quit-deactivated'));
+      const n = line ? +line.split(' ').pop() : -1;
+      t.ok(n >= 1 && n < 3, 'süre dolunca kaldırma durdu (' + n + ' font kaldırıldı)');
+      t.ok(!ctx.log.includes('[zaman aşımı]'), 'uygulama süre sınırından sonra kapandı');
+      t.equal(readLib(ctx).active.length, 3, 'etkin listesi aynı');
     }
   }
 ];
