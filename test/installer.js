@@ -135,10 +135,10 @@ const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Obj
     spawnSync(path.join(dir, `Uninstall ${NAME}.exe`), ['/S'], { timeout: 120000 });
     const gone = await until(() => !fs.existsSync(exe), 90000, 1000);
     ok(!!gone, 'kaldırma uygulama dosyalarını sildi');
-    await sleep(2000);
-    ok(!uninstallEntry(), '"Uygulamalar" listesinden çıkarıldı');
-    ok(!fs.existsSync(lnkStart), 'Başlat menüsü kısayolu silindi');
-    ok(!fs.existsSync(lnkDesktop), 'masaüstü kısayolu silindi');
+    // Kaldırıcı önce dosyaları, sonra kısayolları ve kaydı siler; sabit bir süre yerine bitmesini bekle.
+    ok(!!await until(() => !uninstallEntry(), 30000, 1000), '"Uygulamalar" listesinden çıkarıldı');
+    ok(!!await until(() => !fs.existsSync(lnkStart), 30000, 1000), 'Başlat menüsü kısayolu silindi');
+    ok(!!await until(() => !fs.existsSync(lnkDesktop), 30000, 1000), 'masaüstü kısayolu silindi');
     ok(fs.existsSync(path.join(userData, 'library.json')), `kullanıcı kitaplığı korundu (${fs.existsSync(userData) ? fs.readdirSync(userData).join(', ') : 'klasör yok'})`);
   } catch (e) {
     fails.push('test çalıştırılamadı: ' + (e.stack || e));
