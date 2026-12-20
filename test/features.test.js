@@ -99,6 +99,10 @@ module.exports = [
           out.hits.compare = scan(document.getElementById('app'));
           document.getElementById('helpBtn').click();
           out.hits.help = scan(document.getElementById('modal'));
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+          document.querySelector('#foldersNav .side-item').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 60, clientY: 200 }));
+          await new Promise(r => setTimeout(r, 200));
+          out.hits.folderMenu = document.getElementById('menu').hidden ? ['(menü açılmadı)'] : scan(document.getElementById('menu'));
           out.sample = document.querySelector('#comparePage h1') && document.querySelector('#comparePage h1').textContent;
           return out;
         })()`
@@ -838,6 +842,156 @@ module.exports = [
       t.ok(b.gone, 'silinen klasörün fontları listeden kalktı');
       t.ok(readLib(ctx).active.includes(a.id), 'etkin listesi korundu');
       t.ok(!ctx.log.some(l => l.includes('[test] fs-error')), 'dosya işlemi yapıldı');
+    }
+  },
+  {
+    name: 'otomatik klasör: yalnızca bayraktan sonra gelen font etkinleşir',
+    timeout: 60,
+    prepare(ctx) {
+      const a = path.join(ctx.dir, 'A'), x = path.join(ctx.dir, 'x');
+      uniqueFonts(a, 1, 'Va');
+      const [f2] = uniqueFonts(x, 1, 'Vb');
+      ctx.writeLibrary({ folders: [{ id: 'fA', path: a }] });
+      return { a, f2: f2.file };
+    },
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          window.__toasts = [];
+          new MutationObserver(() => { const el = document.getElementById('toast'); if (!el.hidden) window.__toasts.push(el.textContent); })
+            .observe(document.getElementById('toast'), { childList: true, characterData: true, subtree: true, attributes: true });
+          document.querySelector('#foldersNav .side-item').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 60, clientY: 200 }));
+          const item = await h.until(() => [...document.querySelectorAll('#menu .mi')].find(b => b.textContent.includes('Yeni fontları otomatik etkinleştir')), 3000);
+          if (!item) return { noItem: true };
+          const wasChecked = item.classList.contains('checked');
+          item.click();
+          const mark = await h.until(() => document.querySelector('#foldersNav .auto-mark'), 3000);
+          return { wasChecked, mark: !!mark, title: mark ? mark.title : '' };
+        }
+      },
+      {
+        fs: v => [{ op: 'copy', from: v.f2, to: path.join(v.a, 'Vb001.ttf') }],
+        js: async (v, h) => {
+          const st = await import('./state.js');
+          const on = await h.until(() => st.S.st.active.some(id => id.includes('Vb001')), 10000);
+          await h.sleep(300);
+          return { on: !!on, toasts: window.__toasts };
+        }
+      },
+      { wait: 700, js: () => true }
+    ],
+    check(r, t, ctx) {
+      const a = t.step(r, 0, 'menü');
+      t.ok(!a.noItem, 'klasör menüsünde seçenek var');
+      t.equal(a.wasChecked, false, 'seçenek başta kapalı');
+      t.ok(a.mark, 'kenar çubuğunda otomatik işareti göründü');
+      t.equal(a.title, 'Yeni fontlar otomatik etkinleşir', 'işaretin açıklaması');
+      const b = t.step(r, 1, 'yeni font');
+      t.ok(b.on, 'sonradan gelen font etkinleşti');
+      t.ok((b.toasts || []).some(x => /1 yeni font etkinleştirildi/.test(x)), 'bildirildi (' + (b.toasts || []).join(' | ') + ')');
+      const lib = readLib(ctx);
+      t.equal(lib.folders[0].autoActivate, true, 'ayar kaydedildi');
+      t.ok(lib.active.some(id => id.includes('Vb001')), 'yeni font etkin listesinde');
+      t.ok(!lib.active.some(id => id.includes('Va001')), 'önceden duran font etkinleşmedi');
+    }
+  },
+  {
+    name: 'otomatik klasör: kapalıyken eklenen font açılışta etkinleşir',
+    timeout: 60,
+    prepare(ctx) {
+      const a = path.join(ctx.dir, 'A');
+      const [f1] = uniqueFonts(a, 1, 'Va');
+      uniqueFonts(a, 1, 'Vb');
+      ctx.writeLibrary({ folders: [{ id: 'fA', path: a, autoActivate: true }] });
+      fs.writeFileSync(path.join(ctx.userData, 'auto-known.json'), JSON.stringify({ fA: [path.resolve(f1.file).toLowerCase()] }));
+    },
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          const st = await import('./state.js');
+          await h.until(() => st.S.st.active.length > 0, 10000);
+          await h.sleep(500);
+          return st.S.st.active;
+        }
+      },
+      { wait: 700, js: () => true }
+    ],
+    check(r, t, ctx) {
+      const shown = t.step(r, 0, 'açılış') || [];
+      t.ok(shown.length === 1 && shown[0].includes('Vb001'), 'arayüzde yalnızca yeni font etkin');
+      const lib = readLib(ctx);
+      t.ok(lib.active.length === 1 && lib.active[0].includes('Vb001'), 'yalnızca kapalıyken eklenen font etkinleşti');
+      const known = JSON.parse(fs.readFileSync(path.join(ctx.userData, 'auto-known.json'), 'utf8'));
+      t.equal((known.fA || []).length, 2, 'taban güncellendi');
+    }
+  },
+  {
+    name: 'otomatik klasör: taban yoksa hiçbir şey etkinleşmez',
+    timeout: 60,
+    prepare(ctx) {
+      const a = path.join(ctx.dir, 'A');
+      uniqueFonts(a, 1, 'Va');
+      uniqueFonts(a, 1, 'Vb');
+      ctx.writeLibrary({ folders: [{ id: 'fA', path: a, autoActivate: true }] });
+    },
+    steps: [{ js: async (v, h) => { await h.booted(); await h.sleep(1500); return (await window.api.init()).state.active; } }, { wait: 500, js: () => true }],
+    check(r, t, ctx) {
+      t.equal((t.step(r, 0, 'açılış') || []).length, 0, 'hiçbir font etkinleşmedi');
+      t.equal(readLib(ctx).active.length, 0, 'etkin listesi boş');
+      const file = path.join(ctx.userData, 'auto-known.json');
+      const known = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+      t.equal((known.fA || []).length, 2, 'taban iki dosyayla yazıldı');
+    }
+  },
+  {
+    name: 'otomatik klasör: senkron klasöründe reddedilir',
+    timeout: 60,
+    prepare(ctx) {
+      const sync = path.join(ctx.dir, 'S'), fontsDir = path.join(sync, 'fonts'), a = path.join(ctx.dir, 'A'), x = path.join(ctx.dir, 'x');
+      const [old] = uniqueFonts(fontsDir, 1, 'Vs');
+      uniqueFonts(a, 1, 'Va');
+      const [nw] = uniqueFonts(x, 1, 'Vn');
+      const folders = [{ id: 'fS', path: sync }, { id: 'fF', path: fontsDir, autoActivate: true }, { id: 'fA', path: a }];
+      ctx.writeLibrary({ folders, settings: { syncFolder: sync } });
+      fs.writeFileSync(path.join(ctx.userData, 'auto-known.json'), JSON.stringify({ fF: [path.resolve(old.file).toLowerCase()] }));
+      return { fontsDir, nw: nw.file, folders };
+    },
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          const snap = await window.api.init();
+          const calls = [['fS', true], ['fF', true], ['yok', true], ['C:\\Windows\\Fonts', true], ['fA', 'evet']];
+          const out = [];
+          for (const [id, on] of calls) { const r = await window.api.setFolderAuto(id, on); out.push(!!(r && r.error)); }
+          return { errors: out, blocked: Object.fromEntries(snap.state.folders.map(f => [f.id, !!f.autoBlocked])) };
+        }
+      },
+      {
+        fs: v => [{ op: 'copy', from: v.nw, to: path.join(v.fontsDir, 'Vn001.ttf') }],
+        js: async (v, h) => {
+          const st = await import('./state.js');
+          await h.until(() => st.S.families.some(f => f.family === 'Vn001'), 10000);
+          await h.sleep(1500);
+          return { seen: st.S.families.some(f => f.family === 'Vn001'), active: st.S.st.active };
+        }
+      },
+      { wait: 500, js: () => true }
+    ],
+    check(r, t, ctx) {
+      const a = t.step(r, 0, 'istekler');
+      t.equal(JSON.stringify(a.errors), '[true,true,true,true,true]', 'senkron klasörü, yanlış kimlik, yol ve yanlış değer reddedildi');
+      t.equal(JSON.stringify(a.blocked), '{"fS":true,"fF":true,"fA":false}', 'senkron klasörleri arayüzde kilitli');
+      const b = t.step(r, 1, 'senkron klasörüne font');
+      t.ok(b.seen, 'yeni font listede');
+      t.equal((b.active || []).length, 0, 'senkron klasöründeki yeni font etkinleşmedi');
+      const lib = readLib(ctx);
+      t.equal(JSON.stringify(lib.folders), JSON.stringify(ctx.vars.folders), 'klasör kayıtları değişmedi');
+      t.equal(lib.active.length, 0, 'etkin listesi boş');
+      const syncFile = path.join(ctx.dir, 'S', 'swashly-sync.json');
+      t.ok(!fs.existsSync(syncFile) || !fs.readFileSync(syncFile, 'utf8').includes('autoActivate'), 'senkron dosyasında otomatik ayarı yok');
     }
   }
 ];

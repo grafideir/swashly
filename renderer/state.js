@@ -33,6 +33,15 @@ export function defaultSuper() {
 export const famKey = f => f.source + '|' + f.family;
 
 export function onChange(fn) { S.listeners.add(fn); }
+
+// Klasörün "yeni fontları otomatik etkinleştir" ayarı. Başarısızsa hata kodunu döndürür.
+export async function setFolderAuto(id, on) {
+  const r = await api.setFolderAuto(id, on);
+  if (!r || r.error) return (r && r.error) || 'invalid';
+  S.st.folders = r.folders;
+  emit('data');
+  return null;
+}
 export function emit(what) { for (const fn of S.listeners) fn(what); }
 
 export function loadSnapshot(snap) {

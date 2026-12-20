@@ -43,6 +43,8 @@ export function openMenu(items, x, y) {
     if (it.header) { menu.insertAdjacentHTML('beforeend', `<div class="hdr">${esc(it.header)}</div>`); continue; }
     const b = document.createElement('button');
     b.className = 'mi' + (it.checked ? ' checked' : '');
+    if (it.disabled) b.disabled = true;
+    if (it.title) b.title = it.title;
     b.innerHTML = (it.icon ? icons[it.icon] : '') + `<span>${esc(it.label)}</span>` + (it.key ? `<span class="k">${esc(it.key)}</span>` : '') + (it.submenu ? `<span class="k">›</span>` : '');
     b.onclick = e => {
       e.stopPropagation();

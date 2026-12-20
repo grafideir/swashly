@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('api', {
   addFolder: paths => invoke('folder:add', paths),
   removeFolder: id => invoke('folder:remove', id),
   rescan: () => invoke('folder:rescan'),
+  setFolderAuto: (id, on) => invoke('folder:auto', id, on),
   activate: (ids, on) => invoke('activate', ids, on),
   set: (key, value) => invoke('store:set', key, value),
   details: id => invoke('font:details', id),

@@ -1,7 +1,7 @@
 // Detay, karşılaştırma, glif, otomatik aktivasyon ve ayarlar sayfaları; CSS, yazdırma.
 import { icons, hydrateIcons } from './icons.js';
 import { $, $$, esc, toast, openMenu, menuAt, openModal, closeModal, prompt, copyText, confirmDialog } from './ui.js';
-import { S, api, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection, tagsOf, setTags, saveSettings, emit, syncSets } from './state.js';
+import { S, api, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection, tagsOf, setTags, saveSettings, emit, syncSets, setFolderAuto } from './state.js';
 import { ensureFace, requestFace } from './fontload.js';
 import { updateStatusText } from './update.js';
 import { t, LOCALE } from './i18n.js';
@@ -807,7 +807,7 @@ function renderSettings() {
       <div class="ctl"><select id="sLang" style="max-width:260px">${langOpt('auto', esc(t('Otomatik (Windows dili)')))}${langOpt('tr', 'Türkçe')}${langOpt('en', 'English')}</select></div></div>
     <h2 class="sec">${t('Kitaplık')}</h2>
     <div class="field"><div class="lbl"><b>${t('Font klasörleri')}</b><span>${esc(t('{folders} klasör · {fonts} yerel font', { folders: S.st.folders.length, fonts: S.fonts.filter(f => f.source === 'local').length }))}</span></div>
-      <div class="ctl" style="flex-direction:column;align-items:stretch">${S.st.folders.map(f => `<div style="display:flex;gap:6px;align-items:center"><span class="path" style="flex:1" title="${esc(f.path)}">${esc(f.path)}</span><button class="btn ghost" data-rmfolder="${f.id}">${t('Kaldır')}</button></div>`).join('')}
+      <div class="ctl" style="flex-direction:column;align-items:stretch">${S.st.folders.map(f => `<div style="display:flex;gap:6px;align-items:center"><span class="path" style="flex:1" title="${esc(f.path)}">${esc(f.path)}</span><label class="check" title="${esc(f.autoBlocked ? t('Senkron klasöründe kullanılamaz') : t('Bu klasöre sonradan gelen fontlar kendiliğinden etkinleşir'))}"><input type="checkbox" data-autofolder="${f.id}" ${f.autoActivate === true ? 'checked' : ''} ${f.autoBlocked ? 'disabled' : ''}>${t('Yeni fontları otomatik etkinleştir')}</label><button class="btn ghost" data-rmfolder="${f.id}">${t('Kaldır')}</button></div>`).join('')}
       <div style="display:flex;gap:8px"><button class="btn" id="sAddFolder">${icons.folderPlus}${t('Klasör ekle')}</button><button class="btn ghost" id="sRescan">${icons.sync}${t('Yeniden tara')}</button></div></div></div>
     <div class="field"><div class="lbl"><b>Google Fonts</b><span>${esc(t('{n} stil · Etkinleştirilen fontlar indirilip önbelleğe alınır', { n: S.fonts.filter(f => f.source === 'google').length }))}</span></div>
       <div class="ctl"><label class="check"><input type="checkbox" id="sGoogle" ${S.st.providers.google !== false ? 'checked' : ''}>${t('Sağlayıcı açık')}</label><button class="btn ghost" id="sGRefresh">${icons.sync}${t('Kataloğu yenile')}</button></div></div>
@@ -847,6 +847,10 @@ function renderSettings() {
   };
   $('#sUpdAuto').onchange = async e => { st.checkUpdates = e.target.checked; await api.set('settings', st); };
   $('#sTray').onchange = async e => { st.tray = e.target.checked; await api.set('settings', st); };
+  page.onchange = async e => {
+    const box = e.target.closest('[data-autofolder]');
+    if (box && await setFolderAuto(box.dataset.autofolder, box.checked)) { toast(t('Senkron klasöründe kullanılamaz')); renderSettings(); }
+  };
   $('#sDeactQuit').onchange = async e => { st.deactivateOnQuit = e.target.checked; await api.set('settings', st); };
   // Başlangıç kaydının gerçek durumu Windows'tan okunur (Görev Yöneticisi'nde kapatılmış olabilir).
   api.startupStatus().then(s => {

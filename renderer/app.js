@@ -1,6 +1,6 @@
 import { icons, hydrateIcons, setIcon } from './icons.js';
 import { $, $$, esc, toast, progress, openMenu, menuAt, closeMenu, openPopover, closePopover, prompt, confirmDialog, debounce, closeModal } from './ui.js';
-import { S, api, loadSnapshot, replaceFonts, onChange, emit, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection,
+import { S, api, loadSnapshot, replaceFonts, setFolderAuto, onChange, emit, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection,
   removeFromCollection, renameCollection, deleteCollection, tagsOf, allTags, renameTag, visibleFamilies, countFor, saveSettings,
   defaultSuper, superActive, save, syncSets } from './state.js';
 import { requestFace, setWanted, onFaceState } from './fontload.js';
@@ -37,8 +37,10 @@ api.on('auto-activated', r => {
   pages.logAuto(r.file, r.ids);
 });
 // Kitaplık klasöründe font eklendi/silindi (canlı izleme): seçim ve kaydırma korunur.
-api.on('library-changed', r => {
-  if (!S.st) return;
+// Arayüz hazır değilse (açılışta otomatik klasör) açılışta uygulanır.
+let earlyLibrary = null;
+api.on('library-changed', r => { if (S.st) applyLibraryChange(r); else earlyLibrary = r; });
+function applyLibraryChange(r) {
   S.st.active = r.active;
   S.st.recent = r.recent;
   replaceFonts(r.fonts);
@@ -50,16 +52,19 @@ api.on('library-changed', r => {
   pages.onLibraryChange();
   if (r.quiet) return;
   const parts = [];
+  const auto = r.autoActivated || 0;
   if (r.activated) parts.push(t('{n} font yeniden etkinleştirildi', { n: r.activated }));
-  if (r.added) parts.push(t('{n} yeni font', { n: r.added }));
+  if (auto) parts.push(t('{n} yeni font etkinleştirildi', { n: auto }));
+  if (r.added > auto) parts.push(t('{n} yeni font', { n: r.added - auto }));
   if (r.removed) parts.push(t('{n} font kaldırıldı', { n: r.removed }));
-  toast(r.name + ': ' + parts.join(', '), 5000);
-});
+  if (parts.length) toast(r.name + ': ' + parts.join(', '), 5000);
+}
 
 async function boot() {
   const snap = await api.init();
   loadSnapshot(snap);
   if (earlySync) { applyActiveSync(earlySync); earlySync = null; }
+  if (earlyLibrary) { applyLibraryChange(earlyLibrary); earlyLibrary = null; }
   applySettings();
   watchSystemTheme(() => S.st.settings.theme);
   renderSidebar();
@@ -120,11 +125,12 @@ export function previewText() {
 }
 
 // ---------- Kenar çubuğu ----------
-function sideItem({ view, name, count, dot, title, icon }) {
+function sideItem({ view, name, count, dot, title, icon, auto }) {
   const active = sameView(view, S.view) ? ' active' : '';
   const ico = icon ? `<span class="si-ico">${icons[icon]}</span>` : '';
   const dotHtml = dot === undefined ? '' : `<span class="dot ${dot}" data-dot title="${esc(t('Tümünü etkinleştir / devre dışı bırak'))}"></span>`;
-  return `<div class="side-item${active}" data-view='${esc(JSON.stringify(view))}' title="${esc(title || '')}">${ico}<span class="name">${esc(name)}</span><span class="count">${count}</span>${dotHtml}</div>`;
+  const autoHtml = auto ? `<span class="auto-mark" title="${esc(t('Yeni fontlar otomatik etkinleşir'))}">${icons.target}</span>` : '';
+  return `<div class="side-item${active}" data-view='${esc(JSON.stringify(view))}' title="${esc(title || '')}">${ico}<span class="name">${esc(name)}</span>${autoHtml}<span class="count">${count}</span>${dotHtml}</div>`;
 }
 
 function sameView(a, b) {
@@ -156,7 +162,7 @@ function renderSidebar() {
   $('#foldersNav').innerHTML = S.st.folders.length ? S.st.folders.map(f => {
     const ids = S.fonts.filter(x => x.folderId === f.id).map(x => x.id);
     const name = f.path.split(/[\\/]/).filter(Boolean).pop() || f.path;
-    return sideItem({ view: { type: 'folder', id: f.id }, name, count: ids.length, dot: stateOf(ids), title: f.path, icon: 'folder' });
+    return sideItem({ view: { type: 'folder', id: f.id }, name, count: ids.length, dot: stateOf(ids), title: f.path, icon: 'folder', auto: f.autoActivate === true });
   }).join('') : `<div class="side-empty">${esc(t('Henüz klasör yok'))}</div>`;
 
   const tags = allTags();
@@ -277,6 +283,8 @@ $('#sidebar').addEventListener('contextmenu', e => {
       { label: t('Yeniden tara'), icon: 'sync', action: async () => reload(await api.rescan()) },
       { label: t('Klasörü Gezgin’de aç'), icon: 'folder', action: () => api.openPath ? api.openPath(folder.path) : api.showInFolder(S.fonts.find(f => f.folderId === folder.id)?.id) },
       { label: t('Font dosyalarını dışa aktar…'), icon: 'download', action: () => api.exportFonts(ids(), folder.path.split(/[\\/]/).pop()) },
+      { sep: true },
+      { label: t('Yeni fontları otomatik etkinleştir'), checked: folder.autoActivate === true, disabled: !!folder.autoBlocked, title: folder.autoBlocked ? t('Senkron klasöründe kullanılamaz') : t('Bu klasöre sonradan gelen fontlar kendiliğinden etkinleşir'), action: async () => { if (await setFolderAuto(folder.id, folder.autoActivate !== true)) toast(t('Senkron klasöründe kullanılamaz')); } },
       { sep: true },
       { label: t('Klasörü kitaplıktan kaldır'), action: async () => { if (await confirmDialog(t('Klasörü kaldır'), t('Klasör kitaplıktan kaldırılsın mı? Dosyalar diskte kalır.'), t('Kaldır'))) reload(await api.removeFolder(folder.id)); } }];
   } else if (view.type === 'tag') {

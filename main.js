@@ -82,6 +82,22 @@ const saveScanCache = () => {
   fs.writeFile(tmp, JSON.stringify(scanCache), err => { if (!err) fs.rename(tmp, scanCachePath, () => {}); });
 };
 
+// Otomatik etkinleştirme klasörlerinin "bilinen dosyalar" tabanı: { [klasör kimliği]: [küçük harfli yol] }.
+// Yalnızca tabanda olmayan (sonradan gelen) dosyalar etkinleştirilir. Bu bilgisayara özgüdür, eşitlenmez.
+const autoKnownPath = path.join(userDir, 'auto-known.json');
+let autoKnown = {};
+try {
+  const v = JSON.parse(fs.readFileSync(autoKnownPath, 'utf8'));
+  if (v && typeof v === 'object' && !Array.isArray(v)) for (const [k, list] of Object.entries(v)) if (Array.isArray(list)) autoKnown[k] = list.filter(x => typeof x === 'string');
+} catch { /* yok ya da bozuk: boş taban */ }
+const saveAutoKnown = () => {
+  try {
+    const tmp = autoKnownPath + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(autoKnown));
+    fs.renameSync(tmp, autoKnownPath);
+  } catch (e) { logError('auto', e); }
+};
+
 const google = new Google(userDir);
 let win = null;
 let localFonts = [];   // tüm yerel yüzler
@@ -301,11 +317,12 @@ function rescanAndNotify(id) {
     const folder = store.get('folders').find(f => f.id === id);
     if (!folder) return;
     const r = await rescanFolderNow(id);
-    if (!r.added.length && !r.removed.length) return;
+    const auto = await autoActivateNew(id);
+    if (!r.added.length && !r.removed.length && !auto) return;
     const sync = store.get('settings').syncFolder;
     send('library-changed', {
       fonts: allFonts(), folderId: id, name: path.basename(folder.path),
-      added: r.added.length, removed: r.removed.length, activated: r.activated,
+      added: r.added.length, removed: r.removed.length, activated: r.activated, autoActivated: auto,
       // Senkron klasörüne Swashly'nin kendi kopyaladığı fontlar için bildirim gösterilmez.
       quiet: !!sync && samePath(folder.path, path.join(sync, 'fonts')),
       active: store.get('active'), recent: store.get('recent')
@@ -426,10 +443,52 @@ function scheduleUpdateChecks() {
 
 const allFonts = () => [...googleFonts, ...localFonts];
 
+// Senkron klasörü (ve içi) başka bilgisayarlarla/kişilerle paylaşılabilir: oradaki dosyalar
+// kendiliğinden etkinleştirilmez.
+function inSyncFolder(p) {
+  const sync = store.get('settings').syncFolder;
+  return !!sync && (samePath(sync, p) || within(sync, p));
+}
+// Arayüze giden klasör listesi: autoBlocked saklanmaz, her seferinde hesaplanır.
+const foldersView = () => store.get('folders').map(f => ({ ...f, autoBlocked: inSyncFolder(f.path) }));
+
+const folderFiles = id => [...new Set(localFonts.filter(f => f.folderId === id).map(f => path.resolve(f.path).toLowerCase()))];
+
+// Otomatik klasöre tabandan sonra gelen fontları etkinleştirir; etkinleşen sayıyı döndürür.
+// Koşul her seferinde yeniden denetlenir (klasör bu arada senkron klasörünün içine girmiş olabilir).
+async function autoActivateNew(folderId) {
+  const folder = store.get('folders').find(f => f.id === folderId);
+  if (!folder || folder.autoActivate !== true || inSyncFolder(folder.path)) return 0;
+  const files = folderFiles(folderId);
+  const known = autoKnown[folderId];
+  autoKnown[folderId] = files;
+  saveAutoKnown();
+  if (!Array.isArray(known)) return 0; // ilk kez: yalnızca taban kaydedilir
+  const old = new Set(known);
+  const fresh = new Set(files.filter(f => !old.has(f)));
+  if (!fresh.size) return 0;
+  const active = new Set(store.get('active'));
+  const ids = localFonts.filter(f => f.folderId === folderId && fresh.has(path.resolve(f.path).toLowerCase()) && !active.has(f.id) && !activation.isSystemFont(f.path)).map(f => f.id);
+  if (!ids.length) return 0;
+  const r = await setActive(ids, true);
+  return ids.filter(id => r.active.includes(id)).length;
+}
+
+// Açılışta: uygulama kapalıyken otomatik klasörlere gelen fontlar. Açılış beklemez; sonuç
+// library-changed ile bildirilir (arayüz hazır değilse açılışta uygulanır).
+function autoActivateOnStart() {
+  for (const folder of store.get('folders')) {
+    if (folder.autoActivate !== true) continue;
+    autoActivateNew(folder.id).then(n => {
+      if (n) send('library-changed', { fonts: allFonts(), folderId: folder.id, name: path.basename(folder.path), added: 0, removed: 0, activated: 0, autoActivated: n, quiet: false, active: store.get('active'), recent: store.get('recent') });
+    }).catch(e => logError('auto', e));
+  }
+}
+
 function snapshot() {
   return {
     fonts: allFonts(),
-    state: store.data,
+    state: { ...store.data, folders: foldersView() },
     activationAvailable: activation.isAvailable(),
     downloaded: googleFonts.filter(f => google.isDownloaded(f.family, f.variant)).map(f => f.id),
     version: app.getVersion(),
@@ -666,6 +725,7 @@ function registerIpc() {
     try { await syncImport(); } catch (e) { logError('sync', e); }
     setupWatcher();
     restoreActive().catch(e => logError('restore', e));
+    autoActivateOnStart();
     if (!updateTimer) scheduleUpdateChecks();
     const snap = snapshot();
     updatedNotice = null; // yalnızca ilk açılışta gösterilir
@@ -710,10 +770,26 @@ function registerIpc() {
       if (ids.length) await setActive(ids, false);
     }
     store.set('folders', store.get('folders').filter(f => f.id !== id));
+    if (Object.hasOwn(autoKnown, id)) { delete autoKnown[id]; saveAutoKnown(); }
     await scanAll();
     return snapshot();
   });
   handle('folder:rescan', async () => { await scanAll(); return snapshot(); });
+  // Yalnızca kayıtlı bir klasörün kimliği kabul edilir, yol asla. Senkron klasöründe açılamaz.
+  handle('folder:auto', (_e, id, on) => {
+    const folders = store.get('folders');
+    const folder = typeof id === 'string' ? folders.find(f => f.id === id) : null;
+    if (!folder || typeof on !== 'boolean') return { error: 'invalid' };
+    if (on && inSyncFolder(folder.path)) return { error: 'sync' };
+    store.set('folders', folders.map(f => {
+      if (f.id !== id) return f;
+      const { autoActivate, ...rest } = f;
+      return on ? { ...rest, autoActivate: true } : rest;
+    }));
+    if (on) autoKnown[id] = folderFiles(id); else delete autoKnown[id];
+    saveAutoKnown();
+    return { folders: foldersView() };
+  });
 
   handle('activate', (_e, ids, on) => {
     if (!isStrArray(ids, 50000) || typeof on !== 'boolean') throw new Error(M('geçersiz istek'));

@@ -371,3 +371,9 @@ kbd { background: var(--sel); border-radius: 4px; padding: 1px 6px; font: 12px C
 /* Renk penceresindeki satır aralığı kaydırıcısı */
 #plh { flex: 1; min-width: 0; accent-color: var(--accent); }
 #plhVal { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+
+/* Otomatik etkinleştirme klasörü */
+.side-item .auto-mark { flex: none; display: inline-flex; color: var(--accent); }
+.side-item .auto-mark svg { width: 13px; height: 13px; }
+.menu .mi:disabled { opacity: .45; cursor: default; }
+.menu .mi:disabled:hover { background: none; color: var(--text); }

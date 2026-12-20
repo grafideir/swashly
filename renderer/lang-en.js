@@ -481,5 +481,10 @@ export const EN = {
   'Çıkışta kaldır': 'Remove on exit',
   '{n} font yeniden etkinleştirildi': v => pl(v.n, '1 font activated again', '{n} fonts activated again'),
   '{n} yeni font': v => pl(v.n, '1 new font', '{n} new fonts'),
-  '{n} font kaldırıldı': v => pl(v.n, '1 font removed', '{n} fonts removed')
+  '{n} font kaldırıldı': v => pl(v.n, '1 font removed', '{n} fonts removed'),
+  'Yeni fontları otomatik etkinleştir': 'Activate new fonts automatically',
+  'Senkron klasöründe kullanılamaz': 'Not available in the sync folder',
+  'Bu klasöre sonradan gelen fontlar kendiliğinden etkinleşir': 'Fonts added to this folder later are activated automatically',
+  'Yeni fontlar otomatik etkinleşir': 'New fonts are activated automatically',
+  '{n} yeni font etkinleştirildi': v => pl(v.n, '1 new font activated', '{n} new fonts activated')
 };
