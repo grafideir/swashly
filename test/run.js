@@ -60,7 +60,9 @@ function writeLibrary(ctx, lib) {
 function runApp(test, ctx, vars) {
   return new Promise(resolve => {
     const steps = test.steps.map(s => ({ wait: s.wait || 0, js: s.js ? stepSource(s, vars) : undefined }));
-    const env = { ...process.env, GFL_TEST: JSON.stringify({ ...(ctx.config || {}), userData: ctx.userData, steps }) };
+    // Varsayılanlar: Türkçe Windows (CI makinesi İngilizce olsa da) ve tepsi simgesi yok.
+    // Dil ve tepsi testleri bunları ctx.config ile değiştirir.
+    const env = { ...process.env, GFL_TEST: JSON.stringify({ locale: 'tr-TR', noTray: true, ...(ctx.config || {}), userData: ctx.userData, steps }) };
     delete env.ELECTRON_RUN_AS_NODE;
     const p = spawn(ELECTRON, [APP], { env, cwd: ROOT });
     const results = [];

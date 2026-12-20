@@ -1,0 +1,242 @@
+// 1.3.0 özellikleri: İngilizce arayüz, değişken font eksenleri, karşılaştırma, sistem tepsisi.
+const fs = require('fs');
+const path = require('path');
+const { uniqueFonts } = require('./fixtures');
+const { allKeys } = require('./i18n-keys');
+
+const TR_LETTERS = /[çğışöüÇĞİŞÖÜ]/;
+const readLib = ctx => JSON.parse(fs.readFileSync(path.join(ctx.userData, 'library.json'), 'utf8'));
+
+// Sayfada görünen metinlerde (ve title/placeholder'larda) Türkçe harf arar. Fontların kendi
+// önizlemeleri, glif listeleri, dosya yolları ve dil seçicideki "Türkçe" sayılmaz.
+const SCAN = `(root => {
+  const c = root.cloneNode(true);
+  c.querySelectorAll('.preview, .axis-preview, .glyph-grid, .glyph-inspect, .info-grid dd, code, pre, .path, #sLang, #gsQuick, #print, option').forEach(e => e.remove());
+  const hits = [];
+  const walk = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) { const s = walk.currentNode.nodeValue.trim(); if (/[çğışöüÇĞİŞÖÜ]/.test(s)) hits.push(s.slice(0, 80)); }
+  for (const el of c.querySelectorAll('[title], [placeholder]')) for (const a of ['title', 'placeholder']) { const v = el.getAttribute(a); if (v && /[çğışöüÇĞİŞÖÜ]/.test(v) && el.id !== 'gsInput') hits.push(a + ': ' + v.slice(0, 80)); }
+  return hits;
+})`;
+
+module.exports = [
+  {
+    name: 'dil: çeviri sözlüğü eksiksiz',
+    timeout: 60,
+    steps: [{ js: async (v, h) => {
+      await h.booted();
+      const { EN } = await import('./lang-en.js');
+      return { keys: Object.keys(EN) };
+    } }],
+    check(r, t) {
+      const en = new Set(t.step(r, 0, 'sözlük').keys || []);
+      const missing = allKeys().filter(k => !en.has(k));
+      t.ok(missing.length === 0, `her metnin İngilizcesi var (eksik: ${missing.slice(0, 8).join(' | ')})`);
+    }
+  },
+  {
+    name: 'dil: İngilizce Windows\'ta arayüz İngilizce',
+    timeout: 120,
+    prepare(ctx) {
+      const dir = path.join(ctx.dir, 'fonts');
+      uniqueFonts(dir, 3, 'Ln');
+      // 1.3.0 ile açılmış kitaplık: eski kullanıcıları Türkçeye sabitleme kuralı burada işlemez.
+      ctx.writeLibrary({ folders: [{ id: 'f1', path: dir }], settings: { lastVersion: '1.3.0' } });
+      ctx.config = { locale: 'en-US' };
+    },
+    steps: [
+      {
+        js: `(async () => {
+          const h = { until: async (fn, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { try { const v = await fn(); if (v) return v; } catch {} await new Promise(r => setTimeout(r, 100)); } return false; } };
+          await h.until(() => document.getElementById('loading').hidden, 90000);
+          const scan = ${SCAN};
+          const out = { lang: document.documentElement.lang, search: document.getElementById('search').placeholder, hits: {} };
+          out.hits.main = scan(document.getElementById('app'));
+          const page = async (p) => { document.querySelector('.rail-btn[data-page="' + p + '"]').click(); await new Promise(r => setTimeout(r, 300)); out.hits[p] = scan(document.getElementById('app')); };
+          await page('settings'); await page('glyphs'); await page('auto');
+          document.querySelector('.rail-btn[data-page="fonts"]').click();
+          document.querySelector('.fam').click();
+          for (const tab of ['styles', 'glyphs', 'info', 'css']) {
+            document.querySelector('.tab[data-tab="' + tab + '"]').click();
+            await new Promise(r => setTimeout(r, 900));
+            out.hits['detail-' + tab] = scan(document.getElementById('app'));
+          }
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+          const rows = document.querySelectorAll('.row');
+          rows[0].click();
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+          rows[0].dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+          rows[1].dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+          out.hits.bulk = scan(document.getElementById('bulkBar'));
+          document.querySelector('[data-b="cmp"]').click();
+          await new Promise(r => setTimeout(r, 300));
+          out.hits.compare = scan(document.getElementById('app'));
+          document.getElementById('helpBtn').click();
+          out.hits.help = scan(document.getElementById('modal'));
+          out.sample = document.querySelector('#comparePage h1') && document.querySelector('#comparePage h1').textContent;
+          return out;
+        })()`
+      },
+      {
+        // Ayarlardan Türkçeye geçilir; sayfa yeniden yüklenir.
+        js: `(async () => {
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+          document.querySelector('.rail-btn[data-page="settings"]').click();
+          const sel = document.getElementById('sLang');
+          sel.value = 'tr';
+          setTimeout(() => sel.dispatchEvent(new Event('change')), 50);
+          return true;
+        })()`
+      },
+      {
+        wait: 2500,
+        js: async (v, h) => {
+          await h.booted();
+          return { lang: document.documentElement.lang, search: document.getElementById('search').placeholder, setting: (await window.api.init()).state.settings.lang };
+        }
+      }
+    ],
+    check(r, t, ctx) {
+      const a = t.step(r, 0, 'İngilizce arayüz');
+      t.equal(a.lang, 'en', 'sayfa dili en');
+      t.equal(a.search, 'Search fonts', 'arama kutusu İngilizce');
+      t.equal(a.sample, 'Compare', 'karşılaştırma başlığı İngilizce');
+      for (const [where, hits] of Object.entries(a.hits || {})) t.ok(!hits.length, `${where}: Türkçe metin kalmadı (${(hits || []).slice(0, 4).join(' | ')})`);
+      const b = t.step(r, 2, 'Türkçeye geçiş');
+      t.equal(b.lang, 'tr', 'ayardan Türkçe seçilince arayüz Türkçe');
+      t.equal(b.search, 'Fontlarda ara', 'arama kutusu Türkçe');
+      t.equal(readLib(ctx).settings.lang, 'tr', 'dil ayarı kaydedildi');
+    }
+  },
+  {
+    name: 'dil: eski kitaplık İngilizce Windows\'ta Türkçe kalır',
+    timeout: 60,
+    prepare(ctx) {
+      ctx.writeLibrary({ settings: { lastVersion: '1.2.0' } });
+      ctx.config = { locale: 'en-US' };
+    },
+    steps: [{ js: async (v, h) => { await h.booted(); return { lang: document.documentElement.lang, setting: (await window.api.init()).state.settings.lang }; } }],
+    check(r, t) {
+      const a = t.step(r, 0, 'güncelleme');
+      t.equal(a.lang, 'tr', 'arayüz Türkçe kaldı');
+      t.equal(a.setting, 'tr', 'dil Türkçeye sabitlendi');
+    }
+  },
+  {
+    name: 'değişken font eksenleri',
+    timeout: 90,
+    prepare(ctx) {
+      const src = path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts', 'bahnschrift.ttf');
+      const dir = path.join(ctx.dir, 'vf');
+      fs.mkdirSync(dir, { recursive: true });
+      const have = fs.existsSync(src);
+      if (have) fs.copyFileSync(src, path.join(dir, 'vf.ttf'));
+      ctx.writeLibrary({ folders: [{ id: 'f1', path: dir }] });
+      return { have };
+    },
+    steps: [{
+      js: async (v, h) => {
+        if (!v.have) return { skipped: true };
+        await h.booted();
+        const st = await import('./state.js');
+        const pages = await import('./pages.js');
+        const fam = st.S.families.find(f => f.variable);
+        if (!fam) return { fam: null };
+        pages.openDetail(fam.key);
+        const tab = document.querySelector('.tab[data-tab="axes"]');
+        if (!tab) return { fam: fam.family, tab: false };
+        tab.click();
+        const sliders = await h.until(() => { const s = document.querySelectorAll('input[data-axis]'); return s.length && s; }, 15000);
+        if (!sliders) return { fam: fam.family, tab: true, sliders: 0, body: document.getElementById('dBody').innerText.slice(0, 200) };
+        const width = () => { const el = document.getElementById('axPreview'); const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; };
+        await document.fonts.ready;
+        const set = (tag, val) => { const s = document.querySelector(`input[data-axis="${tag}"]`); s.value = val; s.dispatchEvent(new Event('input', { bubbles: true })); };
+        const wdth = document.querySelector('input[data-axis="wdth"]');
+        let narrow = 0, wide = 0;
+        if (wdth) { set('wdth', wdth.min); await h.sleep(100); narrow = width(); set('wdth', wdth.max); await h.sleep(100); wide = width(); }
+        return { fam: fam.family, tab: true, tags: [...sliders].map(s => s.dataset.axis), css: document.getElementById('axPreview').style.fontVariationSettings, narrow, wide };
+      }
+    }],
+    check(r, t) {
+      const a = t.step(r, 0, 'eksenler');
+      if (a.skipped) { t.ok(true, 'bu Windows\'ta Bahnschrift yok, atlandı'); return; }
+      t.ok(!!a.fam, 'değişken font tanındı');
+      t.ok(a.tab, 'Eksenler sekmesi görünüyor');
+      t.ok((a.tags || []).includes('wght') && (a.tags || []).includes('wdth'), `kalınlık ve genişlik kaydırıcıları var (${(a.tags || []).join(', ')})`);
+      t.ok(/wdth/.test(a.css || ''), `önizlemeye font-variation-settings uygulandı (${a.css})`);
+      t.ok(a.wide > a.narrow * 1.05, `genişlik ekseni metni gerçekten genişletiyor (${Math.round(a.narrow)} → ${Math.round(a.wide)} px)`);
+    }
+  },
+  {
+    name: 'karşılaştırma',
+    timeout: 90,
+    prepare(ctx) {
+      const dir = path.join(ctx.dir, 'fonts');
+      uniqueFonts(dir, 3, 'Cm');
+      ctx.writeLibrary({ folders: [{ id: 'f1', path: dir }] });
+    },
+    steps: [{
+      js: async (v, h) => {
+        await h.booted();
+        const rows = document.querySelectorAll('.row');
+        for (const r of rows) r.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+        const btn = document.querySelector('[data-b="cmp"]');
+        if (!btn) return { button: false };
+        btn.click();
+        const page = document.getElementById('comparePage');
+        const out = { button: true, visible: !page.hidden, rows: page.querySelectorAll('.cmp-row').length };
+        document.getElementById('cText').value = 'Karşılaştırma';
+        document.getElementById('cText').dispatchEvent(new Event('input'));
+        out.text = [...page.querySelectorAll('[data-cmp-text]')].every(e => e.textContent === 'Karşılaştırma');
+        page.querySelector('[data-mode="overlay"]').click();
+        out.layers = page.querySelectorAll('.cmp-layer').length;
+        page.querySelector('[data-rm]').click();
+        out.afterRemove = page.querySelectorAll('.cmp-layer').length;
+        out.removeLeft = page.querySelectorAll('[data-rm]').length; // 2 aile kalınca çıkarma düğmesi yok
+        page.querySelector('[data-mode="rows"]').click();
+        await h.sleep(500);
+        out.ready = page.querySelectorAll('.cmp-row .preview:not(.pending)').length;
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        out.closed = page.hidden;
+        return out;
+      }
+    }],
+    check(r, t) {
+      const a = t.step(r, 0, 'karşılaştırma');
+      t.ok(a.button, 'çoklu seçimde Karşılaştır düğmesi var');
+      t.ok(a.visible, 'karşılaştırma sayfası açıldı');
+      t.equal(a.rows, 3, 'üç aile alt alta');
+      t.ok(a.text, 'önizleme metni hepsinde değişti');
+      t.equal(a.layers, 3, 'üst üste görünümde üç katman');
+      t.equal(a.afterRemove, 2, 'bir aile çıkarıldı');
+      t.equal(a.removeLeft, 0, 'iki aile kalınca çıkarma düğmesi gizlendi');
+      t.equal(a.ready, 2, 'fontlar yüklendi');
+      t.ok(a.closed, 'Esc ile kapandı');
+    }
+  },
+  {
+    name: 'sistem tepsisi',
+    timeout: 60,
+    prepare(ctx) {
+      ctx.config = { noTray: false };
+    },
+    steps: [
+      { js: async (v, h) => { await h.booted(); window.api.win('close'); return true; } },
+      { wait: 800, js: async () => ({ alive: true, hidden: document.hidden }) },
+      {
+        js: async () => {
+          const s = (await window.api.init()).state.settings;
+          await window.api.set('settings', { ...s, tray: false });
+          return true;
+        }
+      }
+    ],
+    check(r, t, ctx) {
+      t.ok(t.step(r, 1, 'kapatma').alive, 'pencere kapatılınca uygulama tepside çalışmaya devam etti');
+      t.ok(t.step(r, 1, 'kapatma').hidden, 'pencere gizlendi');
+      const s = readLib(ctx).settings;
+      t.ok(s.trayHintShown === true, 'tepsi bilgisi bir kez gösterildi olarak işaretlendi');
+      t.ok(s.tray === false, 'tepsi ayarı kapatılabiliyor');
+    }
+  }
+];
