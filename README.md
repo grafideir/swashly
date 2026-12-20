@@ -6,6 +6,12 @@ Windows için açık kaynaklı font yöneticisi. Fontları Windows'a **kurmadan*
 
 *An open-source font manager for Windows. Activate fonts without installing them, browse Google Fonts and your local folders in one library, organize collections, inspect glyphs and licensing.*
 
+![Koyu temada font listesi / Font list, dark theme](docs/screenshots/liste-koyu.png)
+
+| Aile ayrıntıları / Family details | Glifler / Glyphs | Açık tema, ızgara / Light theme, grid |
+|---|---|---|
+| ![Playfair Display stilleri](docs/screenshots/ayrinti.png) | ![Playfair Display glifleri](docs/screenshots/glifler.png) | ![Başlıklar koleksiyonu, ızgara görünümü](docs/screenshots/izgara-acik.png) |
+
 ## Kurulum / Installation
 
 - **Kurulum (önerilen):** [Releases](../../releases) sayfasından `GrafideirFontLibrary-x.y.z-setup.exe` dosyasını indirip çalıştırın. Başlat menüsü ve masaüstü kısayolu oluşturur; Ayarlar → Uygulamalar'dan kaldırılabilir. Yönetici izni gerekmez (isterseniz tüm kullanıcılar için de kurulabilir).
@@ -98,6 +104,12 @@ Yeni sürüm için:
 Etiket `package.json` sürümüyle eşleşmezse, `CHANGELOG.md`'de bölüm yoksa ya da bir test başarısız olursa sürüm oluşturulmaz.
 
 *Releases are built by GitHub Actions: push a `vX.Y.Z` tag matching `package.json` with a `CHANGELOG.md` section, and a draft release with the exe and its SHA-256 appears under Releases.*
+
+## Katkı / Contributing
+
+Hata bildirimi, öneri ve çekme isteklerine açığız; ayrıntılar [CONTRIBUTING.md](CONTRIBUTING.md)'de. Güvenlik açıkları için [SECURITY.md](SECURITY.md).
+
+*Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). For vulnerabilities see [SECURITY.md](SECURITY.md).*
 
 ## Lisans / License
 

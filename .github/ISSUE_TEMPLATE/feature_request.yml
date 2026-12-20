@@ -1,0 +1,21 @@
+name: Öneri / Feature request
+description: Yeni bir özellik ya da iyileştirme önerin. / Suggest a new feature or improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Hangi sorunu çözüyor? / What problem does it solve?
+      description: Ne yapmaya çalışıyorsunuz, şu an neden zor? / What are you trying to do, and why is it hard today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Öneriniz / Your idea
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Denediğiniz başka yollar / Alternatives you've tried
