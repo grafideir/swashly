@@ -161,11 +161,15 @@ module.exports = [
         const sliders = await h.until(() => { const s = document.querySelectorAll('input[data-axis]'); return s.length && s; }, 15000);
         if (!sliders) return { fam: fam.family, tab: true, sliders: 0, body: document.getElementById('dBody').innerText.slice(0, 200) };
         const width = () => { const el = document.getElementById('axPreview'); const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; };
+        // Ölçmeden önce font gerçekten yüklenmiş olmalı; yoksa yedek fontla ölçülür.
+        const alias = getComputedStyle(document.getElementById('axPreview')).fontFamily.split(',')[0].trim();
+        await document.fonts.load(`48px ${alias}`);
         await document.fonts.ready;
+        const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
         const set = (tag, val) => { const s = document.querySelector(`input[data-axis="${tag}"]`); s.value = val; s.dispatchEvent(new Event('input', { bubbles: true })); };
         const wdth = document.querySelector('input[data-axis="wdth"]');
         let narrow = 0, wide = 0;
-        if (wdth) { set('wdth', wdth.min); await h.sleep(100); narrow = width(); set('wdth', wdth.max); await h.sleep(100); wide = width(); }
+        if (wdth) { set('wdth', wdth.min); await frame(); await h.sleep(150); narrow = width(); set('wdth', wdth.max); await frame(); await h.sleep(150); wide = width(); }
         return { fam: fam.family, tab: true, tags: [...sliders].map(s => s.dataset.axis), css: document.getElementById('axPreview').style.fontVariationSettings, narrow, wide };
       }
     }],
