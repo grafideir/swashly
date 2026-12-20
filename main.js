@@ -1038,10 +1038,13 @@ function updateTray() {
   }
 }
 
+// Pencere ilk kez gösterilmeden tepsiye kapatıldıysa açılıştaki "göster" onu yeniden açmaz.
+let closedToTray = false;
 function hideToTray(e) {
   if (quitting || !tray || store.get('settings').tray === false) return;
   e.preventDefault();
   win.hide();
+  closedToTray = true;
   const st = store.get('settings');
   if (!st.trayHintShown) {
     store.set('settings', { ...st, trayHintShown: true });
@@ -1093,7 +1096,7 @@ function createWindow() {
 
   win.loadFile(INDEX_FILE);
   win.once('ready-to-show', () => {
-    if (!LAUNCHED_HIDDEN) return win.show();
+    if (!LAUNCHED_HIDDEN) return closedToTray ? undefined : win.show();
     // Windows açılışında: tepsi simgesi varsa pencere hiç gösterilmez, yoksa simge durumunda açılır.
     if (tray) return;
     if (!win.isVisible()) win.showInactive();

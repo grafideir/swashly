@@ -255,7 +255,7 @@ module.exports = [
     name: 'sistem tepsisi',
     timeout: 60,
     prepare(ctx) {
-      ctx.config = { noTray: false };
+      ctx.config = { noTray: false, reportWindow: true };
     },
     steps: [
       { js: async (v, h) => { await h.booted(); window.api.win('close'); return true; } },
@@ -272,6 +272,9 @@ module.exports = [
     check(r, t, ctx) {
       t.ok(t.step(r, 1, 'kapatma').alive, 'pencere kapatılınca uygulama tepside çalışmaya devam etti');
       t.ok(t.step(r, 1, 'kapatma').hidden, 'pencere gizlendi');
+      // Açılıştaki 'hazır olunca göster' gizlenmiş pencereyi yeniden açmamalı.
+      const line = ctx.log.find(l => l.includes('[test] window'));
+      t.ok(line && JSON.parse(line.slice(line.indexOf('{'))).visible === false, 'pencere gizli kaldı (' + (line || 'rapor yok') + ')');
       const s = readLib(ctx).settings;
       t.ok(s.trayHintShown === true, 'tepsi bilgisi bir kez gösterildi olarak işaretlendi');
       t.ok(s.tray === false, 'tepsi ayarı kapatılabiliyor');
