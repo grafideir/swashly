@@ -97,6 +97,9 @@ module.exports = [
       t.ok(c.about, 'Hakkında bölümü gerçek sürümü gösteriyor');
       t.ok(ctx.requests.some(u => u.startsWith('/latest.yml')), 'sunucuya soruldu');
       t.ok(ctx.requests.some(u => u.includes('-setup.exe')), 'kurulum dosyası indirildi');
+      const log = path.join(ctx.userData, 'error.log');
+      const logText = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
+      t.ok(!/disableWebInstaller/.test(logText), `hata günlüğüne gereksiz güncelleyici uyarısı yazılmadı (${logText.slice(0, 200)})`);
     }
   },
   {

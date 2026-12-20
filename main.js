@@ -241,6 +241,7 @@ function getUpdater() {
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
   autoUpdater.allowDowngrade = false;
+  autoUpdater.disableWebInstaller = true; // web kurulumu kullanılmıyor (yoksa günlüğe her indirmede uyarı yazılır)
   autoUpdater.logger = { info() {}, debug() {}, warn: m => logError('update', m), error: m => logError('update', m) };
   if (TEST && TEST.updateFeed) {
     autoUpdater.autoInstallOnAppQuit = false; // test, indirilen dosyayı asla çalıştırmamalı

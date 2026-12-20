@@ -5,6 +5,14 @@ oluşturulur; dosya boyutu ve SHA-256 değeri derleme sırasında eklenir. Yeni 
 buraya bir bölüm ekleyin, `package.json` içindeki sürümü güncelleyin, sonra etiketi gönderin
 (ayrıntılar README'nin "Sürüm yayınlama" bölümünde).
 
+## [1.1.2] – Küçük düzeltmeler
+
+### Düzeltmeler
+- Güncelleme indirilirken hata günlüğüne (`error.log`) yazılan gereksiz "disableWebInstaller" uyarısı kaldırıldı.
+
+### English
+- Removed a needless "disableWebInstaller" warning that was written to the error log on every update download.
+
 ## [1.1.1] – Güncelleme iyileştirmeleri
 
 Bu sürüm, 1.1.0'ı kuranlara uygulama içinden gelen ilk güncellemedir.
