@@ -72,7 +72,8 @@ function runApp(test, ctx, vars) {
     // Dil ve tepsi testleri bunları ctx.config ile değiştirir.
     const env = { ...process.env, GFL_TEST: JSON.stringify({ locale: 'tr-TR', noTray: true, ...(ctx.config || {}), userData: ctx.userData, steps }) };
     delete env.ELECTRON_RUN_AS_NODE;
-    const p = spawn(ELECTRON, [APP], { env, cwd: ROOT });
+    // ctx.args: uygulamaya verilen komut satırı argümanları (ör. --hidden).
+    const p = spawn(ELECTRON, [APP, ...(ctx.args || [])], { env, cwd: ROOT });
     const results = [];
     const uncaught = [];
     const log = [];

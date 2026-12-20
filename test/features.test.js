@@ -242,7 +242,8 @@ module.exports = [
     },
     steps: [
       { js: async (v, h) => { await h.booted(); window.api.win('close'); return true; } },
-      { wait: 800, js: async () => ({ alive: true, hidden: document.hidden }) },
+      // Yük altında gizlenme gecikebilir: sabit süre yerine gizlenmeyi bekle.
+      { wait: 300, js: async (v, h) => ({ alive: true, hidden: !!await h.until(() => document.hidden, 5000) }) },
       {
         js: async () => {
           const s = (await window.api.init()).state.settings;
@@ -529,6 +530,87 @@ module.exports = [
       t.equal(o.theme, 'dark', 'eski kullanıcının teması Grafit kaldı');
       t.ok((o.cls || []).includes('theme-dark'), 'Windows açık modda olsa da koyu tema');
       t.equal(readLib(ctx).settings.theme, 'dark', 'tema kaydedildi');
+    }
+  },
+  {
+    name: 'başlangıç: ayar açılıp kapatılır',
+    timeout: 60,
+    steps: [{
+      js: async (v, h) => {
+        await h.booted();
+        const before = await window.api.startupStatus();
+        document.querySelector('.rail-btn[data-page="settings"]').click();
+        const box = await h.until(() => document.getElementById('sStartup'), 5000);
+        await h.until(() => !box.dataset.loading, 5000);
+        box.click();
+        const on = await h.until(async () => { const st = await window.api.startupStatus(); return st.enabled ? st : null; }, 5000);
+        box.click();
+        await h.sleep(300);
+        const off = await window.api.startupStatus();
+        return { before, on, off, checked: box.checked, label: box.closest('.field').innerText };
+      }
+    }],
+    check(r, t, ctx) {
+      const o = t.step(r, 0, 'ayar');
+      t.ok(o.before && o.before.supported === true && o.before.enabled === false, 'başta kapalı ve destekleniyor');
+      t.ok(o.on && o.on.enabled === true, 'kutuya tıklayınca açıldı');
+      t.ok(o.off && o.off.enabled === false, 'ikinci tıklamada kapandı');
+      t.equal(o.checked, false, 'kutu kapalı görünüyor');
+      const sets = ctx.log.filter(l => l.includes('[test] login-item')).map(l => JSON.parse(l.slice(l.indexOf('{'))));
+      t.equal(sets.length, 2, 'Windows başlangıç kaydı iki kez yazıldı');
+      t.ok(sets[0] && sets[0].openAtLogin === true && sets[0].name === 'Swashly' && JSON.stringify(sets[0].args) === '["--hidden"]', 'kayıt Swashly adıyla, gizli açılış argümanıyla yazıldı');
+      t.ok(sets[0] && typeof sets[0].path === 'string' && sets[0].path.length > 0, 'kayıtta uygulama yolu var');
+      t.ok(sets[1] && sets[1].openAtLogin === false && sets[1].name === 'Swashly', 'kapatınca kayıt silindi');
+    }
+  },
+  {
+    name: 'başlangıç: Store sürümünde devre dışı',
+    timeout: 60,
+    prepare(ctx) { ctx.config = { store: true }; },
+    steps: [{
+      js: async (v, h) => {
+        await h.booted();
+        const st = await window.api.startupStatus();
+        const after = await window.api.setStartup(true);
+        document.querySelector('.rail-btn[data-page="settings"]').click();
+        const box = await h.until(() => document.getElementById('sStartup'), 5000);
+        await h.sleep(300);
+        return { st, after, disabled: box.disabled, text: box.closest('.field').innerText };
+      }
+    }],
+    check(r, t, ctx) {
+      const o = t.step(r, 0, 'Store');
+      t.ok(o.st && o.st.supported === false && o.st.enabled === false, 'Store sürümünde desteklenmiyor');
+      t.ok(o.after && o.after.enabled === false, 'açma isteği yok sayıldı');
+      t.ok(o.disabled, 'kutu devre dışı');
+      t.ok(/Microsoft Store sürümünde henüz yok/.test(o.text || ''), 'neden açılamadığı yazıyor');
+      t.ok(!ctx.log.some(l => l.includes('[test] login-item')), 'Windows başlangıç kaydına dokunulmadı');
+    }
+  },
+  {
+    name: 'başlangıç: --hidden, tepsi yokken simge durumunda',
+    timeout: 60,
+    prepare(ctx) { ctx.args = ['--hidden']; ctx.config = { reportWindow: true }; },
+    steps: [{ js: async (v, h) => { await h.booted(); return true; } }, { wait: 500, js: () => true }],
+    check(r, t, ctx) {
+      t.step(r, 0, 'açılış');
+      const line = ctx.log.find(l => l.includes('[test] window'));
+      const w = line ? JSON.parse(line.slice(line.indexOf('{'))) : {};
+      t.equal(w.minimized, true, 'pencere simge durumunda açıldı');
+      t.equal(w.tray, false, 'tepsi simgesi yok');
+    }
+  },
+  {
+    name: 'başlangıç: --hidden, tepsi varken pencere görünmez',
+    timeout: 60,
+    prepare(ctx) { ctx.args = ['--hidden']; ctx.config = { noTray: false, reportWindow: true }; },
+    steps: [{ js: async (v, h) => { await h.booted(); return true; } }, { wait: 500, js: () => true }],
+    check(r, t, ctx) {
+      t.step(r, 0, 'açılış');
+      const line = ctx.log.find(l => l.includes('[test] window'));
+      const w = line ? JSON.parse(line.slice(line.indexOf('{'))) : {};
+      t.equal(w.visible, false, 'pencere gösterilmedi');
+      t.equal(w.tray, true, 'tepsi simgesi var');
     }
   }
 ];

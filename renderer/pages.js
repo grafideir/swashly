@@ -795,7 +795,9 @@ function renderSettings() {
     <h2 class="sec">${t('Otomatik aktivasyon')}</h2>
     <div class="field"><div class="lbl"><b>${t('İzleme klasörü')}</b><span>${t('Belgelerdeki fontları otomatik etkinleştirir')}</span></div>
       <div class="ctl">${st.watchFolder ? `<span class="path">${esc(st.watchFolder)}</span>` : `<span style="color:var(--muted)">${t('Kapalı')}</span>`}<button class="btn ghost" id="sAuto">${t('Ayarla')}</button></div></div>
-    <h2 class="sec">${t('Sistem tepsisi')}</h2>
+    <h2 class="sec">${t('Başlangıç ve tepsi')}</h2>
+    <div class="field"><div class="lbl"><b>${t('Windows açılınca başlat')}</b><span id="sStartupNote">${t('Oturum açınca Swashly tepside sessizce başlar; etkin fontlar ve izleme klasörü hazır olur.')}</span></div>
+      <div class="ctl"><label class="check"><input type="checkbox" id="sStartup" data-loading="1" disabled>${t('Açılışta başlat')}</label></div></div>
     <div class="field"><div class="lbl"><b>${t('Kapatınca tepside çalışsın')}</b><span>${t('Pencereyi kapattığınızda Swashly saatin yanındaki simgede çalışmaya devam eder; izleme klasörü işlemeyi sürdürür. Tamamen kapatmak için simgeye sağ tıklayıp Çıkış’ı seçin.')}</span></div>
       <div class="ctl"><label class="check"><input type="checkbox" id="sTray" ${st.tray !== false ? 'checked' : ''}>${t('Tepsi açık')}</label></div></div>
     <h2 class="sec">${t('Güncellemeler')}</h2>
@@ -821,6 +823,16 @@ function renderSettings() {
   };
   $('#sUpdAuto').onchange = async e => { st.checkUpdates = e.target.checked; await api.set('settings', st); };
   $('#sTray').onchange = async e => { st.tray = e.target.checked; await api.set('settings', st); };
+  // Başlangıç kaydının gerçek durumu Windows'tan okunur (Görev Yöneticisi'nde kapatılmış olabilir).
+  api.startupStatus().then(s => {
+    const box = $('#sStartup');
+    if (!box) return;
+    box.checked = s.enabled;
+    box.disabled = !s.supported;
+    delete box.dataset.loading;
+    if (!s.supported) $('#sStartupNote').textContent = t('Microsoft Store sürümünde henüz yok.');
+  });
+  $('#sStartup').onchange = async e => { const s = await api.setStartup(e.target.checked); e.target.checked = s.enabled; };
   $('#sLang').onchange = async e => {
     st.lang = e.target.value;
     await api.set('settings', st);

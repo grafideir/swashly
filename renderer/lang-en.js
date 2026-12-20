@@ -470,5 +470,10 @@ export const EN = {
   'Şelale': 'Waterfall',
   'Önizleme metni': 'Preview text',
   'Satır aralığı': 'Line height',
-  'Sistem': 'System'
+  'Sistem': 'System',
+  'Başlangıç ve tepsi': 'Startup and tray',
+  'Windows açılınca başlat': 'Start with Windows',
+  'Oturum açınca Swashly tepside sessizce başlar; etkin fontlar ve izleme klasörü hazır olur.': 'When you sign in, Swashly starts quietly in the tray, so your active fonts and watch folder are ready.',
+  'Açılışta başlat': 'Start at sign-in',
+  'Microsoft Store sürümünde henüz yok.': 'Not available in the Microsoft Store version yet.'
 };

@@ -759,6 +759,8 @@ function registerIpc() {
     return true;
   });
   handle('update:releases', () => openExternalSafe(RELEASES_URL));
+  handle('startup:status', () => startupStatus());
+  handle('startup:set', (_e, on) => setStartup(on));
   // Pano yazımı ana süreçte: sandbox ve izin kısıtlamalarından etkilenmez, yalnızca metin.
   handle('clipboard:write', (_e, text) => {
     if (typeof text !== 'string' || text.length > 10 * 1024 * 1024) return false;
@@ -775,6 +777,37 @@ function registerIpc() {
   });
   // Ön yükleme betiği dili açılışta eşzamanlı ister; sayfa ilk çizimden önce doğru dilde olur.
   ipcMain.on('lang', e => { e.returnValue = LANG(); });
+}
+
+// ---------- Windows açılınca başlat ----------
+// Kayıt HKCU\...\Run altına "Swashly" adıyla yazılır; Windows açılınca uygulama --hidden ile
+// tepside (tepsi kapalıysa simge durumunda) başlar. Store sürümünde paket bu kaydı yazamaz.
+const LOGIN_NAME = 'Swashly';
+const HIDDEN_ARG = '--hidden';
+const LAUNCHED_HIDDEN = process.argv.includes(HIDDEN_ARG);
+const loginItemPath = () => process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+// Testte Windows kaydına dokunulmaz: ayar bellekte tutulur ve günlüğe yazılır.
+const loginItem = TEST ? (() => {
+  let saved = null;
+  return {
+    set(o) { saved = o.openAtLogin ? o : null; console.log('[test] login-item', JSON.stringify(o)); },
+    get() { return { launchItems: saved ? [{ name: saved.name, path: saved.path, args: saved.args, enabled: true }] : [] }; }
+  };
+})() : { set: o => app.setLoginItemSettings(o), get: o => app.getLoginItemSettings(o) };
+
+function startupStatus() {
+  // Geliştirme sürümü (electron.exe) kayda yazılmaz: Windows açılınca boş bir Electron başlardı.
+  if (STORE || !(app.isPackaged || TEST)) return { supported: false, enabled: false };
+  let enabled = false;
+  // Görev Yöneticisi'nde kapatılan kayıt "enabled: false" gelir ve kapalı görünür.
+  try { enabled = loginItem.get({ path: loginItemPath(), args: [HIDDEN_ARG] }).launchItems.some(i => i.name === LOGIN_NAME && i.enabled); } catch (e) { logError('startup', e); }
+  return { supported: true, enabled };
+}
+
+function setStartup(on) {
+  if (typeof on !== 'boolean' || !startupStatus().supported) return startupStatus();
+  try { loginItem.set({ openAtLogin: on, path: loginItemPath(), args: [HIDDEN_ARG], name: LOGIN_NAME }); } catch (e) { logError('startup', e); }
+  return startupStatus();
 }
 
 // ---------- Sistem tepsisi ----------
@@ -871,7 +904,13 @@ function createWindow() {
   wc.on('render-process-gone', (_e, d) => logError('renderer', d.reason));
 
   win.loadFile(INDEX_FILE);
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => {
+    if (!LAUNCHED_HIDDEN) return win.show();
+    // Windows açılışında: tepsi simgesi varsa pencere hiç gösterilmez, yoksa simge durumunda açılır.
+    if (tray) return;
+    if (!win.isVisible()) win.showInactive();
+    win.minimize();
+  });
   win.on('maximize', () => send('maximized', true));
   win.on('unmaximize', () => send('maximized', false));
   win.on('close', hideToTray);
@@ -906,7 +945,8 @@ async function runTest() {
   if (!TEST.keepOpen) app.quit();
 }
 
-app.on('second-instance', showWindow);
+// Windows açılışında ikinci kez başlatılırsa (--hidden) açık pencereyi öne getirme.
+app.on('second-instance', (_e, argv) => { if (!argv.includes(HIDDEN_ARG)) showWindow(); });
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);

@@ -55,6 +55,17 @@ const uninstallEntry = () => {
 const uninstallCount = () => +ps(`@(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like '${NAME}*' }).Count`);
 const shortcutTarget = lnk => ps(`if (Test-Path -LiteralPath '${lnk}') { (New-Object -ComObject WScript.Shell).CreateShortcut('${lnk}').TargetPath }`);
 const appProcesses = dir => ps(`@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith('${dir}', 'OrdinalIgnoreCase') }).Count`);
+// "Windows açılınca başlat" kaydı: kullanıcının önceki değerleri test sonunda geri yazılır.
+const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+const APPROVED_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run';
+const regRead = (key, name) => {
+  const r = spawnSync('reg', ['query', key, '/v', name], { encoding: 'utf8' });
+  const m = r.status === 0 && r.stdout.match(new RegExp('^\\s+' + name + '\\s+(REG_\\w+)\\s+(.*)$', 'm'));
+  return m ? { key, type: m[1], data: m[2].trim() } : null;
+};
+const regAdd = (key, name, type, data) => spawnSync('reg', ['add', key, '/v', name, '/t', type, '/d', data, '/f'], { encoding: 'utf8' }).status === 0;
+const regDel = (key, name) => spawnSync('reg', ['delete', key, '/v', name, '/f'], { encoding: 'utf8' });
+let startupBackup = null;
 const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith('${dir}', 'OrdinalIgnoreCase') } | Stop-Process -Force`);
 
 (async () => {
@@ -114,6 +125,11 @@ const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Obj
     const logText = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
     ok(!/uncaught|rejection/.test(logText), `hata günlüğünde beklenmeyen hata yok ${logText.slice(-300)}`);
 
+    // Başlangıç kaydı varmış gibi yap: güncelleme korumalı, kaldırma silmeli.
+    startupBackup = [RUN_KEY, APPROVED_KEY].map(k => regRead(k, NAME)).filter(Boolean);
+    regAdd(RUN_KEY, NAME, 'REG_SZ', `"${exe}" --hidden`);
+    regAdd(APPROVED_KEY, NAME, 'REG_BINARY', '020000000000000000000000');
+
     // 6. Güncelleme: uygulama içi güncelleme indirdiği kurulum dosyasını bu argümanlarla
     // çalıştırır (/D yok: kurulum eski klasörü kendisi bulmalı). Ardından uygulama açılır.
     const marker = path.join(dir, 'resources', 'gfl-eski-surum.txt');
@@ -130,6 +146,7 @@ const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Obj
     ok(reopened === NAME, `güncellemeden sonra uygulama kendiliğinden açıldı (${reopened || 'pencere yok'})`);
     killApp(dir);
     ok(fs.existsSync(path.join(userData, 'library.json')), 'güncellemeden sonra kitaplık yerinde');
+    ok(!!regRead(RUN_KEY, NAME) && !!regRead(APPROVED_KEY, NAME), 'başlangıç kaydı güncellemede korundu');
 
     // 7. Sessiz kaldırma (kaldırıcı kendini geçici klasöre kopyalayıp oradan çalışır)
     spawnSync(path.join(dir, `Uninstall ${NAME}.exe`), ['/S'], { timeout: 120000 });
@@ -139,6 +156,7 @@ const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Obj
     ok(!!await until(() => !uninstallEntry(), 30000, 1000), '"Uygulamalar" listesinden çıkarıldı');
     ok(!!await until(() => !fs.existsSync(lnkStart), 30000, 1000), 'Başlat menüsü kısayolu silindi');
     ok(!!await until(() => !fs.existsSync(lnkDesktop), 30000, 1000), 'masaüstü kısayolu silindi');
+    ok(!!await until(() => !regRead(RUN_KEY, NAME) && !regRead(APPROVED_KEY, NAME), 30000, 1000), 'başlangıç kaydı kaldırmada silindi');
     ok(fs.existsSync(path.join(userData, 'library.json')), `kullanıcı kitaplığı korundu (${fs.existsSync(userData) ? fs.readdirSync(userData).join(', ') : 'klasör yok'})`);
   } catch (e) {
     fails.push('test çalıştırılamadı: ' + (e.stack || e));
@@ -148,6 +166,11 @@ const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Obj
     const un = path.join(dir, `Uninstall ${NAME}.exe`);
     if (fs.existsSync(un)) { spawnSync(un, ['/S'], { timeout: 120000 }); await until(() => !fs.existsSync(exe), 60000, 1000); }
     try { fs.rmSync(path.dirname(dir), { recursive: true, force: true }); } catch { /* */ }
+    if (startupBackup) {
+      regDel(RUN_KEY, NAME);
+      regDel(APPROVED_KEY, NAME);
+      for (const b of startupBackup) regAdd(b.key, NAME, b.type, b.data);
+    }
   }
 
   console.log(`\n${count - fails.length}/${count} denetim geçti`);
