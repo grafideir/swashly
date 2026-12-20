@@ -66,9 +66,9 @@
     ],
     "appx": {
       "artifactName": "GrafideirFontLibrary-${version}.appx",
-      "identityName": "Grafideir.GrafideirFontLibrary",
-      "publisher": "CN=GrafideirTest",
-      "publisherDisplayName": "Grafideir",
+      "identityName": "GrafideirFontLibrary.GrafideirFontLibrary",
+      "publisher": "CN=7D68AF57-62B2-496A-8529-347C2DE9EDFC",
+      "publisherDisplayName": "GrafideirFontLibrary",
       "applicationId": "GrafideirFontLibrary",
       "displayName": "GrafideirFontLibrary",
       "languages": [
