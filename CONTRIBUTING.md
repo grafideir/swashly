@@ -1,13 +1,13 @@
 # Katkı rehberi / Contributing
 
-GrafideirFontLibrary'ye katkı vermek istediğiniz için teşekkürler. Hata bildirimleri, öneriler ve çekme istekleri (pull request) memnuniyetle karşılanır.
+Swashly'ye katkı vermek istediğiniz için teşekkürler. Hata bildirimleri, öneriler ve çekme istekleri (pull request) memnuniyetle karşılanır.
 
 *Thanks for your interest in contributing. An English summary is at the end.*
 
 ## Hata ve öneri bildirmek
 
 - Yeni bir issue açmadan önce aynı konunun açılıp açılmadığına bakın.
-- **Hata bildirimi** şablonunu kullanın: sürüm (Ayarlar → Hakkında), kurulum türü, Windows sürümü ve sorunu yeniden oluşturan adımlar en çok işe yarayan bilgilerdir. `%APPDATA%\GrafideirFontLibrary\error.log` dosyasının son satırları da çoğu zaman sorunu gösterir.
+- **Hata bildirimi** şablonunu kullanın: sürüm (Ayarlar → Hakkında), kurulum türü, Windows sürümü ve sorunu yeniden oluşturan adımlar en çok işe yarayan bilgilerdir. `%APPDATA%\Swashly\error.log` dosyasının son satırları da çoğu zaman sorunu gösterir.
 - Font dosyası eklemeyin. Sorun belirli bir fonttaysa adını ve nereden indirilebileceğini yazmanız yeterli.
 - **Güvenlik açıklarını herkese açık issue olarak açmayın;** [SECURITY.md](SECURITY.md)'deki yolu izleyin.
 
@@ -16,8 +16,8 @@ GrafideirFontLibrary'ye katkı vermek istediğiniz için teşekkürler. Hata bil
 Gerekenler: Windows 10/11, [Node.js](https://nodejs.org/) 24 veya üstü, Git.
 
 ```
-git clone https://github.com/grafideir/grafideir-font-library.git
-cd grafideir-font-library
+git clone https://github.com/grafideir/swashly.git
+cd swashly
 npm install
 npm start
 ```
@@ -65,7 +65,7 @@ Gönderdiğiniz katkılar projenin [MIT lisansı](LICENSE) altında yayımlanır
 
 ## English summary
 
-- **Issues:** use the bug report or feature request template. Include the version (Settings → About), build type, Windows version, steps, and the tail of `%APPDATA%\GrafideirFontLibrary\error.log`. Don't attach font files. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+- **Issues:** use the bug report or feature request template. Include the version (Settings → About), build type, Windows version, steps, and the tail of `%APPDATA%\Swashly\error.log`. Don't attach font files. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 - **Setup:** Windows 10/11, Node.js 24+, then `npm install` and `npm start`. There is no build step; the UI is plain JavaScript, HTML and CSS.
 - **Tests:** run `npm test` (~40 s) before every pull request, and `npm run test:stress` for larger changes. Tests launch the real app with a throwaway profile. Add or update a test for any behaviour change; for a bug fix, write the failing test first.
 - **Code:** follow the existing style (2 spaces, semicolons, single quotes). Discuss new dependencies in an issue first. Keep the renderer sandboxed, validate all IPC and on-disk or network data, and escape any text from users or font files before putting it into HTML. No font files in the repo. UI text is Turkish.

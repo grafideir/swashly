@@ -91,6 +91,6 @@ module.exports = {
     t.equal(c.after, 0, 'tüm fontlar devre dışı bırakıldı');
     const d = t.step(r, 3, 'CSS');
     t.ok(d.expected > 0 && d.rules === d.expected, `kötü niyetli adlarla üretilen CSS geçerli (${d.rules}/${d.expected})`);
-    for (const [i, x] of [a, b, d].entries()) t.ok(x.title === 'GrafideirFontLibrary', `sayfa başlığı değişmedi (adım ${i})`);
+    for (const [i, x] of [a, b, d].entries()) t.ok(x.title === 'Swashly', `sayfa başlığı değişmedi (adım ${i})`);
   }
 };

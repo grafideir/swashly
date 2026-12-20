@@ -1,6 +1,6 @@
-# GrafideirFontLibrary
+# Swashly
 
-[![CI](https://github.com/grafideir/grafideir-font-library/actions/workflows/ci.yml/badge.svg)](https://github.com/grafideir/grafideir-font-library/actions/workflows/ci.yml)
+[![CI](https://github.com/grafideir/swashly/actions/workflows/ci.yml/badge.svg)](https://github.com/grafideir/swashly/actions/workflows/ci.yml)
 
 Windows için açık kaynaklı font yöneticisi. Fontları Windows'a **kurmadan** etkinleştirir, Google Fonts kataloğunu ve yerel klasörlerinizi tek bir kitaplıkta toplar.
 
@@ -14,10 +14,10 @@ Windows için açık kaynaklı font yöneticisi. Fontları Windows'a **kurmadan*
 
 ## Kurulum / Installation
 
-- **Kurulum (önerilen):** [Releases](../../releases) sayfasından `GrafideirFontLibrary-x.y.z-setup.exe` dosyasını indirip çalıştırın. Başlat menüsü ve masaüstü kısayolu oluşturur; Ayarlar → Uygulamalar'dan kaldırılabilir. Yönetici izni gerekmez (isterseniz tüm kullanıcılar için de kurulabilir).
-- **Taşınabilir:** `GrafideirFontLibrary-x.y.z-portable.exe` kurulum gerektirmez; USB bellekten de çalışır.
+- **Kurulum (önerilen):** [Releases](../../releases) sayfasından `Swashly-x.y.z-setup.exe` dosyasını indirip çalıştırın. Başlat menüsü ve masaüstü kısayolu oluşturur; Ayarlar → Uygulamalar'dan kaldırılabilir. Yönetici izni gerekmez (isterseniz tüm kullanıcılar için de kurulabilir).
+- **Taşınabilir:** `Swashly-x.y.z-portable.exe` kurulum gerektirmez; USB bellekten de çalışır.
 - Dosyalar dijital olarak imzalı olmadığı için Windows SmartScreen ilk açılışta uyarı gösterebilir (“Ek bilgi → Yine de çalıştır”). İndirdiğiniz dosyayı sürüm notundaki SHA-256 değeriyle doğrulayabilirsiniz.
-- Kaldırma ayarlarınızı ve kitaplığınızı silmez; bunlar `%APPDATA%\GrafideirFontLibrary` klasöründe kalır.
+- Kaldırma ayarlarınızı ve kitaplığınızı silmez; bunlar `%APPDATA%\Swashly` klasöründe kalır.
 - **Güncellemeler:** Kurulu sürüm, GitHub'da yeni bir sürüm yayımlandığında sağ altta haber verir. "İndir" deyince indirir, SHA-512 ile doğrular ve "Yeniden başlat ve kur" ile kurar; siz onaylamadan hiçbir şey indirmez. Taşınabilir sürüm yalnızca haber verir. Ayarlar → Güncellemeler'den kapatılabilir.
 - **Kaynaktan:**
   ```
@@ -26,7 +26,7 @@ Windows için açık kaynaklı font yöneticisi. Fontları Windows'a **kurmadan*
   ```
 - **Paketleme:** `npm run dist` → `dist/` klasöründe kurulum dosyası ve taşınabilir exe. `npm run dist:store` → Microsoft Store için MSIX paketi (`.appx`); Store sürümünü Store imzalar ve günceller, uygulamanın kendi güncelleyicisi orada kapalıdır.
 
-Ayarlar ve kitaplık bilgisi `%APPDATA%\GrafideirFontLibrary` klasöründe tutulur. Uygulama hiçbir veriyi dışarı göndermez; tek ağ trafiği Google Fonts kataloğu, font dosyaları ve (kapatılmadıysa) GitHub'daki sürüm denetimidir. Ayrıntılar: [PRIVACY.md](PRIVACY.md).
+Ayarlar ve kitaplık bilgisi `%APPDATA%\Swashly` klasöründe tutulur (uygulamanın eski adıyla kullanılan `%APPDATA%\GrafideirFontLibrary` klasörü ilk açılışta buraya taşınır). Uygulama hiçbir veriyi dışarı göndermez; tek ağ trafiği Google Fonts kataloğu, font dosyaları ve (kapatılmadıysa) GitHub'daki sürüm denetimidir. Ayrıntılar: [PRIVACY.md](PRIVACY.md).
 
 ## Özellikler / Features
 
@@ -52,7 +52,7 @@ Ayarlar ve kitaplık bilgisi `%APPDATA%\GrafideirFontLibrary` klasöründe tutul
 ## Güvenlik / Security
 
 - Arayüz sandbox içinde çalışır; ana sürece yalnızca uygulamanın kendi sayfası komut gönderebilir ve pencere başka bir adrese yönlendirilemez.
-- Font adları, ayar dosyası, Google kataloğu ve senkron dosyası doğrulanır; bozuk bir dosya uygulamayı açılamaz hale getirmez. Bozuk `library.json` silinmez, `library.json.corrupt-<zaman>` olarak yedeklenir. Hatalar `%APPDATA%\GrafideirFontLibrary\error.log` dosyasına yazılır.
+- Font adları, ayar dosyası, Google kataloğu ve senkron dosyası doğrulanır; bozuk bir dosya uygulamayı açılamaz hale getirmez. Bozuk `library.json` silinmez, `library.json.corrupt-<zaman>` olarak yedeklenir. Hatalar `%APPDATA%\Swashly\error.log` dosyasına yazılır.
 - **Güven sınırları:** Etkinleştirilen fontlar Windows'un kendi font ayrıştırıcısına verilir; güvenmediğiniz kaynaklardan gelen fontları etkinleştirmeyin. Senkron klasörünün `fonts/` alt klasörü kitaplığa otomatik eklenir; bu klasörü yalnızca güvendiğiniz kişilerle paylaşın.
 - `C:\Windows\Fonts` ve kullanıcı font klasöründeki (kurulu) fontlar etkinleştirilmez ve kaldırılmaz.
 - Bir güvenlik açığı bulursanız lütfen herkese açık issue yerine GitHub'daki "Report a vulnerability" (Security) sekmesini kullanın.
@@ -67,6 +67,7 @@ npm test                 # temel paket: işlevler, güvenlik, kötü niyetli fon
 npm run test:stress      # yoğun kullanım: toplu etkinleştirme, eşzamanlı istekler, 300 MB belge, arayüz (~3 dk)
 npm run test:packaged    # hepsi, paketlenmiş uygulamaya karşı (önce npm run dist)
 npm run test:installer -- --yes   # kurulum dosyasını gerçekten kurar, açar ve kaldırır (CI'da her seferinde çalışır)
+npm run test:upgrade -- --yes     # eski adla yayımlanan 1.1.2'yi kurar, yeni sürümü üzerine kurar, taşımayı denetler (CI'da çalışır)
 node test/run.js crash   # adında "crash"/"çökme" geçen testler; --verbose ile ayrıntılı çıktı, --keep ile geçici klasör kalır
 ```
 
@@ -100,7 +101,7 @@ Yeni sürüm için:
    git push origin v1.0.2
    ```
 4. Actions'taki **Release** iş akışı bitince (~10 dk) GitHub → **Releases**'ta taslak sürüm belirir. Gözden geçirip **Publish release** ile yayınlayın.
-5. Microsoft Store: aynı iş akışının sayfasında, en alttaki **Artifacts** bölümünden `Store-paketi-1.0.2`'yi indirip zip'ten çıkarın. Partner Center → GrafideirFontLibrary → **Update** (yeni gönderim) → **Packages**'a yükleyin, gerekirse "What's new" alanını doldurup **Submit for certification**'a basın. Ayrıntılar: [docs/store/listing.md](docs/store/listing.md).
+5. Microsoft Store: aynı iş akışının sayfasında, en alttaki **Artifacts** bölümünden `Store-paketi-1.0.2`'yi indirip zip'ten çıkarın. Partner Center → Swashly → **Update** (yeni gönderim) → **Packages**'a yükleyin, gerekirse "What's new" alanını doldurup **Submit for certification**'a basın. Ayrıntılar: [docs/store/listing.md](docs/store/listing.md).
 
 Etiket `package.json` sürümüyle eşleşmezse, `CHANGELOG.md`'de bölüm yoksa ya da bir test başarısız olursa sürüm oluşturulmaz.
 

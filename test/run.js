@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// GrafideirFontLibrary test çalıştırıcısı.
+// Swashly test çalıştırıcısı.
 //
 //   npm test                     temel paket (güvenlik, kötü niyetli fontlar, senkron, çökme)
 //   npm run test:stress          yoğun kullanım testleri (yavaş, ~300 MB geçici dosya yazar)
@@ -155,7 +155,7 @@ function loadTests() {
 (async () => {
   const tests = loadTests();
   if (!tests.length) { console.error('Çalıştırılacak test yok.'); process.exit(1); }
-  console.log(`GrafideirFontLibrary testleri — ${tests.length} test — uygulama: ${path.relative(ROOT, APP) || '.'}\n`);
+  console.log(`Swashly testleri — ${tests.length} test — uygulama: ${path.relative(ROOT, APP) || '.'}\n`);
   const t0 = Date.now();
   let failed = 0;
   for (const test of tests) {
@@ -166,7 +166,8 @@ function loadTests() {
     let run = { results: [], uncaught: [], log: [] };
     try {
       const vars = (await (test.prepare ? test.prepare(ctx) : null)) || {};
-      if (!fs.existsSync(path.join(ctx.userData, 'library.json'))) writeLibrary(ctx, {});
+      // noLibrary: test kullanıcı klasörünü kendisi hazırlar (ör. eski klasörden taşıma testi).
+      if (!test.noLibrary && !fs.existsSync(path.join(ctx.userData, 'library.json'))) writeLibrary(ctx, {});
       run = await runApp(test, ctx, vars);
       await test.check(run.results, t, { ...ctx, vars, log: run.log });
       if (!test.allowUncaught) t.ok(!run.uncaught.length, 'arayüzde yakalanmamış hata: ' + run.uncaught.join(' | ').slice(0, 300));

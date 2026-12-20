@@ -22,7 +22,7 @@ if (!m) {
   console.error(`CHANGELOG.md içinde "## [${version}] – başlık" bölümü yok. Önce sürüm notunu yazın.`);
   process.exit(1);
 }
-const title = `GrafideirFontLibrary ${version} – ${m[1].trim()}`;
+const title = `Swashly ${version} – ${m[1].trim()}`;
 const body = m[2].trim();
 if (!body) {
   console.error(`CHANGELOG.md içindeki ${version} bölümü boş.`);

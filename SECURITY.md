@@ -2,7 +2,7 @@
 
 ## Desteklenen sürümler / Supported versions
 
-Güvenlik düzeltmeleri yalnızca en son sürüme gelir. Kurulu sürüm yeni sürümleri kendisi bildirir; taşınabilir sürümü kullanıyorsanız [Releases](https://github.com/grafideir/grafideir-font-library/releases/latest) sayfasından güncelleyin.
+Güvenlik düzeltmeleri yalnızca en son sürüme gelir. Kurulu sürüm yeni sürümleri kendisi bildirir; taşınabilir sürümü kullanıyorsanız [Releases](https://github.com/grafideir/swashly/releases/latest) sayfasından güncelleyin.
 
 *Security fixes are made for the latest release only.*
 
@@ -10,7 +10,7 @@ Güvenlik düzeltmeleri yalnızca en son sürüme gelir. Kurulu sürüm yeni sü
 
 Lütfen güvenlik açıklarını herkese açık issue olarak açmayın. Bunun yerine GitHub'daki gizli bildirim formunu kullanın:
 
-**[Security → Report a vulnerability](https://github.com/grafideir/grafideir-font-library/security/advisories/new)**
+**[Security → Report a vulnerability](https://github.com/grafideir/swashly/security/advisories/new)**
 
 Bildiriminizde şunlar işe yarar: etkilenen sürüm, açığı yeniden oluşturan adımlar ya da örnek dosya, ve olası etkisi. Bildirimi en kısa sürede yanıtlamaya, doğrulanan açıkları bir sonraki sürümde düzeltmeye ve isterseniz sürüm notunda adınızı anmaya çalışırım.
 

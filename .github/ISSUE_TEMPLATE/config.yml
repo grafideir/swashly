@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Güvenlik açığı bildir / Report a vulnerability
-    url: https://github.com/grafideir/grafideir-font-library/security/advisories/new
+    url: https://github.com/grafideir/swashly/security/advisories/new
     about: Güvenlik açıklarını herkese açık issue yerine buradan gizlice bildirin. / Please report vulnerabilities privately here, not in a public issue.

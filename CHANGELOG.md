@@ -5,6 +5,26 @@ oluşturulur; dosya boyutu ve SHA-256 değeri derleme sırasında eklenir. Yeni 
 buraya bir bölüm ekleyin, `package.json` içindeki sürümü güncelleyin, sonra etiketi gönderin
 (ayrıntılar README'nin "Sürüm yayınlama" bölümünde).
 
+## [1.2.0] – Yeni ad: Swashly
+
+Uygulamanın adı **GrafideirFontLibrary** iken **Swashly** oldu. Özellikler aynı; yalnızca ad değişti.
+
+### Değişenler
+- Uygulama, kısayollar, kurulum dosyası ve pencere başlığı artık "Swashly" adını taşıyor.
+- Ayarlarınız ve kitaplığınız ilk açılışta eski klasörden (`%APPDATA%\GrafideirFontLibrary`) yenisine (`%APPDATA%\Swashly`) kendiliğinden taşınır. Hiçbir şey yapmanız gerekmez.
+- Kurulu uygulama eski kurulumun üzerine güncellenir; Başlat menüsü ve masaüstü kısayolları yeni adla yenilenir. Uygulamalar listesinde tek bir "Swashly" kalır.
+- Senkron klasöründeki dosyanın adı `swashly-sync.json` oldu. Eski sürümü kullanan bir bilgisayar da aynı klasörle eşitleniyorsa eski adlı dosya da güncel tutulur; bütün bilgisayarlar güncellenince `grafideir-sync.json` silinebilir.
+- GitHub deposunun yeni adresi: https://github.com/grafideir/swashly (eski adres yeni adrese yönlenir).
+
+Bu sürüm 1.1.x kurulu olanlara uygulama içinden gelir.
+
+### English
+- The app is now called **Swashly** (formerly GrafideirFontLibrary). Features are unchanged.
+- Your settings and library move automatically from `%APPDATA%\GrafideirFontLibrary` to `%APPDATA%\Swashly` on first launch.
+- The installed app updates in place; Start menu and desktop shortcuts are renamed, and one "Swashly" entry remains in Installed apps.
+- The sync file is now `swashly-sync.json`. If a computer still on the old version syncs with the same folder, the old `grafideir-sync.json` is kept up to date too.
+- New repository address: https://github.com/grafideir/swashly (the old address redirects).
+
 ## [1.1.2] – Küçük düzeltmeler
 
 ### Düzeltmeler

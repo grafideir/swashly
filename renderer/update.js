@@ -9,7 +9,7 @@ let dismissed = null; // "Sonra" denen sürüm: bu oturumda tekrar gösterilmez
 export function initUpdates() {
   api.on('update-status', s => {
     S.update = { ...S.update, ...s };
-    if (s.manual && s.state === 'none') toast('GrafideirFontLibrary güncel');
+    if (s.manual && s.state === 'none') toast('Swashly güncel');
     if (s.manual && s.state === 'error') {
       const why = /sha512|checksum/i.test(s.message || '') ? 'indirilen dosya doğrulanamadı, kurulmadı' : (s.message || 'bilinmeyen hata');
       toast((s.during === 'download' ? 'Güncelleme indirilemedi: ' : 'Güncelleme denetlenemedi: ') + why, 8000);

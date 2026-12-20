@@ -45,6 +45,11 @@ jobs:
       - name: Kurulum testi (kur, aç, kaldır)
         run: node test/installer.js
 
+      # Uygulamanın eski adıyla (GrafideirFontLibrary) yayımlanan 1.1.2'den yükseltme:
+      # tek kayıt, yeni kısayollar ve ayarların yeni klasöre taşınması.
+      - name: Eski sürümden yükseltme testi
+        run: node test/upgrade.js
+
       # Store paketi her gönderimde derlenip denetlenir; bozulursa sürüm etiketinden önce fark edilir.
       - name: Microsoft Store paketi derle ve denetle
         shell: pwsh
@@ -56,7 +61,7 @@ jobs:
       - name: Exe'leri sakla
         uses: actions/upload-artifact@v7
         with:
-          name: GrafideirFontLibrary
+          name: Swashly
           path: |
             dist/*-setup.exe
             dist/*-portable.exe

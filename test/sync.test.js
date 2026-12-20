@@ -47,7 +47,7 @@ module.exports = {
       }
     }
   ],
-  check(r, t) {
+  check(r, t, ctx) {
     const a = t.step(r, 0, 'senkron');
     t.ok(a.ok, 'uygulama açıldı');
     t.equal(a.syncError, null, 'senkron hata vermeden tamamlandı');
@@ -60,6 +60,11 @@ module.exports = {
     t.ok(!a.polluted, 'prototip kirletilmedi');
     t.ok(a.favorites, 'favoriler dizi olarak kaldı');
     t.equal(a.injected, 0, 'koleksiyon adından HTML enjekte edilmedi');
-    t.equal(a.title, 'GrafideirFontLibrary', 'sayfa başlığı değişmedi');
+    t.equal(a.title, 'Swashly', 'sayfa başlığı değişmedi');
+    // Klasörde eski adlı dosya vardı: yeni adlı dosya yazılır, eski adlı da güncel tutulur.
+    const read = n => { try { return JSON.parse(fs.readFileSync(path.join(ctx.dir, 'sync', n), 'utf8')); } catch { return null; } };
+    const fresh = read('swashly-sync.json'), legacy = read('grafideir-sync.json');
+    t.ok(fresh && Array.isArray(fresh.collections), 'yeni adlı senkron dosyası (swashly-sync.json) yazıldı');
+    t.ok(legacy && legacy.updated === fresh.updated, 'eski adlı senkron dosyası da aynı içerikle güncellendi');
   }
 };

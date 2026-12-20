@@ -4,14 +4,14 @@
 #
 #   pwsh scripts/check-appx.ps1 [paket.appx]
 #
-# Paket verilmezse dist/GrafideirFontLibrary-<sürüm>.appx denetlenir.
+# Paket verilmezse dist/Swashly-<sürüm>.appx denetlenir.
 param([string]$Path)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $pkg = Get-Content (Join-Path $root 'package.json') -Raw -Encoding utf8 | ConvertFrom-Json
 $appx = $pkg.build.appx
-if (-not $Path) { $Path = Join-Path $root "dist/GrafideirFontLibrary-$($pkg.version).appx" }
+if (-not $Path) { $Path = Join-Path $root "dist/Swashly-$($pkg.version).appx" }
 if (-not (Test-Path $Path)) { throw "Store paketi bulunamadı: $Path" }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem

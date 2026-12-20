@@ -389,7 +389,7 @@ export async function printSpecimen(fams, title) {
   const faces = await Promise.all(list.map(x => ensureFace(x.fam.rep)));
   await document.fonts.ready;
   const t = text();
-  $('#print').innerHTML = `<h1>${esc(title)}</h1><div class="pmeta">${list.length} font ailesi · ${new Date().toLocaleDateString('tr-TR')} · GrafideirFontLibrary</div>` +
+  $('#print').innerHTML = `<h1>${esc(title)}</h1><div class="pmeta">${list.length} font ailesi · ${new Date().toLocaleDateString('tr-TR')} · Swashly</div>` +
     list.map((x, i) => `<div class="spec"><div class="n">${esc(x.fam.family)} — ${x.styles.length} stil${x.fam.category ? ' · ' + esc(x.fam.category) : ''}</div>
       <div class="l1" style="font-family:'${faces[i].alias}'">${esc(t)}</div>
       <div class="l2" style="font-family:'${faces[i].alias}'">ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ abcçdefgğhıijklmnoöprsştuüvyz 0123456789 !?&amp;@</div></div>`).join('');
@@ -506,7 +506,7 @@ function renderSettings() {
     <div class="field"><div class="lbl"><b>Yeni sürümleri denetle</b><span>Açılışta ve açık kaldıkça 6 saatte bir GitHub'daki yayımlanmış sürümlere bakar. Hiçbir şey sormadan indirmez veya kurmaz.</span></div>
       <div class="ctl"><label class="check"><input type="checkbox" id="sUpdAuto" ${st.checkUpdates !== false ? 'checked' : ''} ${S.update && S.update.store ? 'disabled' : ''}>Otomatik denetle</label><span id="sUpdState" style="color:var(--muted);font-size:12.5px">${esc(updateStatusText())}</span><button class="btn ghost" id="sUpdNow" ${S.update && S.update.supported ? '' : 'disabled'}>${icons.sync}Şimdi denetle</button></div></div>
     <h2 class="sec">Hakkında</h2>
-    <div class="field"><div class="lbl"><b>GrafideirFontLibrary ${esc(S.version || '')}</b><span>Açık kaynaklı font yöneticisi · MIT lisansı</span></div><div class="ctl" style="color:var(--muted);font-size:12.5px">Aktivasyon: ${S.activationAvailable ? 'Windows GDI (kurulumsuz, oturum boyunca)' : 'kullanılamıyor'} · ${S.families.length} aile / ${S.fonts.length} stil</div></div>
+    <div class="field"><div class="lbl"><b>Swashly ${esc(S.version || '')}</b><span>Açık kaynaklı font yöneticisi · MIT lisansı</span></div><div class="ctl" style="color:var(--muted);font-size:12.5px">Aktivasyon: ${S.activationAvailable ? 'Windows GDI (kurulumsuz, oturum boyunca)' : 'kullanılamıyor'} · ${S.families.length} aile / ${S.fonts.length} stil</div></div>
   </div></div>`;
   page.onclick = async e => {
     const th = e.target.closest('[data-theme]');

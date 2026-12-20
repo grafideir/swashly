@@ -15,7 +15,7 @@ const PAYLOAD = crypto.randomBytes(2 * 1024 * 1024);
 const SHA512 = crypto.createHash('sha512').update(PAYLOAD).digest('base64');
 
 function yml({ version = NEWER, sha512 = SHA512 } = {}) {
-  const file = `GrafideirFontLibrary-${version}-setup.exe`;
+  const file = `Swashly-${version}-setup.exe`;
   return `version: ${version}\nfiles:\n  - url: ${file}\n    sha512: ${sha512}\n    size: ${PAYLOAD.length}\npath: ${file}\nsha512: ${sha512}\nreleaseDate: '2026-12-18T00:00:00.000Z'\n`;
 }
 
@@ -79,7 +79,7 @@ module.exports = [
           document.querySelector('#updateCard [data-u="later"]').click();
           document.querySelector('.rail-btn[data-page="settings"]').click();
           const line = await h.until(() => document.querySelector('#sUpdState')?.innerText);
-          return { cardAfter: h.shown('#updateCard'), line, about: document.querySelector('#settingsPage').innerText.includes('GrafideirFontLibrary ' + v.version) };
+          return { cardAfter: h.shown('#updateCard'), line, about: document.querySelector('#settingsPage').innerText.includes('Swashly ' + v.version) };
         }
       }
     ],

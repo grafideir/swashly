@@ -1,12 +1,12 @@
 # Microsoft Store sayfası metinleri
 
-Partner Center → GrafideirFontLibrary → gönderim → **Store listings** alanlarına yapıştırılır. Türkçe ve İngilizce için ayrı birer liste açın.
+Partner Center → Swashly → gönderim → **Store listings** alanlarına yapıştırılır. Türkçe ve İngilizce için ayrı birer liste açın.
 
 ## Yeni sürümü Store'a gönderme
 
 1. GitHub'da sürüm etiketini gönderin (README → "Sürüm yayınlama"). **Release** iş akışı Store paketini de derler ve denetler.
-2. İş akışının Actions sayfasında en alttaki **Artifacts** bölümünden `Store-paketi-<sürüm>`'ü indirin, zip'ten çıkarın (içinde `GrafideirFontLibrary-<sürüm>.appx` var). Sayfanın özetinde paketin kimliği, sürümü ve SHA-256 değeri yazar.
-3. Partner Center → **Apps and games** → GrafideirFontLibrary → **Update** ile yeni bir gönderim açın. Önceki gönderimdeki her şey kopyalanır.
+2. İş akışının Actions sayfasında en alttaki **Artifacts** bölümünden `Store-paketi-<sürüm>`'ü indirin, zip'ten çıkarın (içinde `Swashly-<sürüm>.appx` var). Sayfanın özetinde paketin kimliği, sürümü ve SHA-256 değeri yazar.
+3. Partner Center → **Apps and games** → Swashly → **Update** ile yeni bir gönderim açın. Önceki gönderimdeki her şey kopyalanır.
 4. **Packages**: eski paketi kaldırıp yenisini sürükleyin, **Save**.
 5. **Store listings**: her iki dilde **What's new in this version** alanına CHANGELOG'daki notun kısa hâlini yazın, **Save**.
 6. **Submit for certification**. İnceleme birkaç saat ile 3 iş günü sürer; sonuç e-postayla gelir.
@@ -21,7 +21,7 @@ Not: Paket runFullTrust kullandığı için Properties'te gizlilik politikası a
 Fontları Windows'a kurmadan etkinleştiren ücretsiz, açık kaynaklı font yöneticisi.
 
 **Açıklama**
-GrafideirFontLibrary, fontlarınızı Windows'a kurmadan etkinleştirir. Google Fonts kataloğunu ve bilgisayarınızdaki font klasörlerini tek bir kitaplıkta toplar; ihtiyacınız olan fontu tek tıkla açar, işiniz bitince kapatırsınız. Etkinleştirdiğiniz fontlar Photoshop, Illustrator, Word ve diğer tüm programlarda hemen görünür.
+Swashly, fontlarınızı Windows'a kurmadan etkinleştirir. Google Fonts kataloğunu ve bilgisayarınızdaki font klasörlerini tek bir kitaplıkta toplar; ihtiyacınız olan fontu tek tıkla açar, işiniz bitince kapatırsınız. Etkinleştirdiğiniz fontlar Photoshop, Illustrator, Word ve diğer tüm programlarda hemen görünür.
 
 • Kurulumsuz etkinleştirme: fontlar sistem klasörüne kopyalanmaz, Windows'u şişirmez.
 • Google Fonts: yaklaşık 2.000 aile, 8.000 stil; etkinleştirilen fontlar indirilip önbelleğe alınır.
@@ -55,7 +55,7 @@ font yöneticisi, font, google fonts, yazı tipi, font etkinleştirme, tipografi
 A free, open-source font manager that activates fonts without installing them.
 
 **Description**
-GrafideirFontLibrary activates fonts without installing them into Windows. It brings the Google Fonts catalog and the font folders on your computer together in one library: turn a font on with one click and off again when you're done. Activated fonts show up right away in Photoshop, Illustrator, Word and every other program.
+Swashly activates fonts without installing them into Windows. It brings the Google Fonts catalog and the font folders on your computer together in one library: turn a font on with one click and off again when you're done. Activated fonts show up right away in Photoshop, Illustrator, Word and every other program.
 
 • Activate without installing: nothing is copied into the system fonts folder.
 • Google Fonts: about 2,000 families and 8,000 styles; activated fonts are downloaded and cached.
@@ -86,9 +86,9 @@ font manager, fonts, google fonts, typography, font activation, glyphs, typeface
 ## Diğer alanlar
 
 - **Ekran görüntüleri:** `docs/screenshots/` içindeki dört PNG (1600×1000).
-- **Gizlilik politikası adresi:** https://github.com/grafideir/grafideir-font-library/blob/main/PRIVACY.md
-- **Web sitesi:** https://github.com/grafideir/grafideir-font-library
-- **Destek iletişimi:** https://github.com/grafideir/grafideir-font-library/issues
+- **Gizlilik politikası adresi:** https://github.com/grafideir/swashly/blob/main/PRIVACY.md
+- **Web sitesi:** https://github.com/grafideir/swashly
+- **Destek iletişimi:** https://github.com/grafideir/swashly/issues
 - **Telif / Copyright:** © 2026 Kadir Kartakgül
 
 ## Gönderim seçenekleri (Submission options)

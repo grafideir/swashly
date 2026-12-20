@@ -52,8 +52,8 @@ body:
     attributes:
       label: Hata günlüğü / Error log
       description: |
-        Varsa `%APPDATA%\GrafideirFontLibrary\error.log` dosyasının son satırları. Paylaşmadan önce kişisel klasör adlarını silebilirsiniz.
-        *Last lines of `%APPDATA%\GrafideirFontLibrary\error.log`, if any. Feel free to remove personal folder names first.*
+        Varsa `%APPDATA%\Swashly\error.log` dosyasının son satırları. Paylaşmadan önce kişisel klasör adlarını silebilirsiniz.
+        *Last lines of `%APPDATA%\Swashly\error.log`, if any. Feel free to remove personal folder names first.*
       render: text
   - type: textarea
     id: extra

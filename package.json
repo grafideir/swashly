@@ -1,6 +1,6 @@
 {
-  "name": "grafideir-font-library",
-  "productName": "GrafideirFontLibrary",
+  "name": "swashly",
+  "productName": "Swashly",
   "version": "1.1.2",
   "description": "Open-source font manager for Windows: activate fonts without installing, Google Fonts, collections, glyphs.",
   "main": "main.js",
@@ -10,12 +10,13 @@
     "test:stress": "node test/run.js --stress",
     "test:packaged": "node test/run.js --all --app dist/win-unpacked/resources/app.asar",
     "test:installer": "node test/installer.js",
+    "test:upgrade": "node test/upgrade.js",
     "dist": "electron-builder --win nsis portable --publish never",
     "dist:store": "electron-builder --win appx --publish never"
   },
   "build": {
-    "appId": "com.grafideir.fontlibrary",
-    "productName": "GrafideirFontLibrary",
+    "appId": "com.swashly.app",
+    "productName": "Swashly",
     "files": [
       "main.js",
       "preload.js",
@@ -31,13 +32,14 @@
       "icon": "renderer/icon.png"
     },
     "nsis": {
-      "artifactName": "GrafideirFontLibrary-${version}-setup.exe",
+      "artifactName": "Swashly-${version}-setup.exe",
+      "guid": "fa33b419-1ed7-5793-9755-61a94ca3a18a",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "GrafideirFontLibrary",
-      "uninstallDisplayName": "GrafideirFontLibrary",
+      "shortcutName": "Swashly",
+      "uninstallDisplayName": "Swashly",
       "multiLanguageInstaller": true,
       "installerLanguages": [
         "tr_TR",
@@ -47,7 +49,7 @@
       "deleteAppDataOnUninstall": false
     },
     "portable": {
-      "artifactName": "GrafideirFontLibrary-${version}-portable.exe"
+      "artifactName": "Swashly-${version}-portable.exe"
     },
     "asarUnpack": [
       "node_modules/koffi/**/*",
@@ -60,17 +62,17 @@
       {
         "provider": "github",
         "owner": "grafideir",
-        "repo": "grafideir-font-library",
+        "repo": "swashly",
         "releaseType": "release"
       }
     ],
     "appx": {
-      "artifactName": "GrafideirFontLibrary-${version}.appx",
+      "artifactName": "Swashly-${version}.appx",
       "identityName": "GrafideirFontLibrary.GrafideirFontLibrary",
       "publisher": "CN=7D68AF57-62B2-496A-8529-347C2DE9EDFC",
       "publisherDisplayName": "GrafideirFontLibrary",
       "applicationId": "GrafideirFontLibrary",
-      "displayName": "GrafideirFontLibrary",
+      "displayName": "Swashly",
       "languages": [
         "tr-TR",
         "en-US"

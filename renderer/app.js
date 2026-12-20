@@ -281,7 +281,7 @@ $('#newCollection').addEventListener('keydown', e => {
 // Sürükle-bırak: listeden koleksiyonlara
 $('#sidebar').addEventListener('dragover', e => {
   const item = e.target.closest('.side-item');
-  if (!item || !e.dataTransfer.types.includes('text/x-grafideir-fonts')) return;
+  if (!item || !e.dataTransfer.types.includes('text/x-swashly-fonts')) return;
   const view = JSON.parse(item.dataset.view);
   if (view.type !== 'collection' && view.type !== 'favorites' && view.type !== 'tag') return;
   e.preventDefault();
@@ -293,7 +293,7 @@ $('#sidebar').addEventListener('drop', e => {
   const item = e.target.closest('.side-item');
   $$('.side-item.drop').forEach(x => x.classList.remove('drop'));
   if (!item) return;
-  const data = e.dataTransfer.getData('text/x-grafideir-fonts');
+  const data = e.dataTransfer.getData('text/x-swashly-fonts');
   if (!data) return;
   e.preventDefault();
   e.stopPropagation();
@@ -637,7 +637,7 @@ list.addEventListener('dragstart', e => {
   const hit = itemFromEvent(e);
   if (!hit) return;
   const keys = S.selection.has(hit.key) ? [...S.selection] : [hit.key];
-  e.dataTransfer.setData('text/x-grafideir-fonts', JSON.stringify(keys));
+  e.dataTransfer.setData('text/x-swashly-fonts', JSON.stringify(keys));
   e.dataTransfer.effectAllowed = 'copy';
 });
 
@@ -684,7 +684,7 @@ export function itemMenu(key, x, y) {
     { sep: true },
     !many ? { label: 'Ayrıntılar ve glifler', icon: 'info', action: () => pages.openDetail(key, fams[0].styles) } : null,
     { label: 'CSS’i kopyala', icon: 'code', action: () => pages.copyCss(fams) },
-    { label: 'Dosyaları dışa aktar…', icon: 'download', action: () => api.exportFonts(ids, many ? 'GrafideirFontLibrary' : fam.family).then(r => r && toast(`${r.count} dosya dışa aktarıldı`)) },
+    { label: 'Dosyaları dışa aktar…', icon: 'download', action: () => api.exportFonts(ids, many ? 'Swashly' : fam.family).then(r => r && toast(`${r.count} dosya dışa aktarıldı`)) },
     { label: 'Yazdır / PDF', icon: 'print', action: () => pages.printSpecimen(fams, many ? 'Seçim' : fam.family) },
     !many ? { label: fam.source === 'google' ? 'Google Fonts’ta aç / dosyayı göster' : 'Dosyayı Gezgin’de göster', icon: 'folder', action: () => api.showInFolder(fams[0].styles[0].id) } : null
   ], x, y);

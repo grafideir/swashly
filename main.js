@@ -7,6 +7,7 @@ const { Google } = require('./src/google');
 const scanner = require('./src/scanner');
 const activation = require('./src/activation');
 const sanitize = require('./src/sanitize');
+const { migrateUserData, LEGACY_NAME } = require('./src/migrate');
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'fontfile',
@@ -16,6 +17,16 @@ protocol.registerSchemesAsPrivileged([{
 // Test kancası: yalnızca geliştirme sırasında (paketlenmiş uygulamada kapalı).
 const TEST = !app.isPackaged && process.env.GFL_TEST ? JSON.parse(process.env.GFL_TEST) : null;
 if (TEST && TEST.userData) app.setPath('userData', TEST.userData);
+
+// Eski addan (GrafideirFontLibrary) kalan ayar ve kitaplığı yeni klasöre taşı. Tek örnek
+// kilidi klasörü oluşturmadan önce yapılmalı. Testlerde yalnızca legacyUserData verilirse çalışır.
+const migration = migrateUserData(
+  TEST ? TEST.legacyUserData : path.join(app.getPath('appData'), LEGACY_NAME),
+  app.getPath('userData'));
+if (!TEST && process.env.LOCALAPPDATA) {
+  // Eski güncelleyicinin indirme önbelleği; artık kullanılmıyor.
+  try { fs.rmSync(path.join(process.env.LOCALAPPDATA, 'grafideir-font-library-updater'), { recursive: true, force: true }); } catch { /* */ }
+}
 
 if (!TEST && !app.requestSingleInstanceLock()) app.quit();
 
@@ -35,6 +46,7 @@ function logError(where, e) {
 }
 process.on('uncaughtException', e => logError('uncaught', e));
 process.on('unhandledRejection', e => logError('rejection', e));
+if (migration === 'failed') logError('migrate', new Error(`eski veri klasörü (${LEGACY_NAME}) taşınamadı`));
 
 const DEFAULTS = {
   folders: [],          // [{id, path}]
@@ -210,7 +222,7 @@ let updatedNotice = null;
   const current = app.getVersion();
   const last = store.get('settings').lastVersion;
   if (last !== current) {
-    if (store.existed && (!last || newer(current, last))) updatedNotice = `GrafideirFontLibrary ${last ? last + ' → ' : ''}${current} sürümüne güncellendi`;
+    if (store.existed && (!last || newer(current, last))) updatedNotice = `Swashly ${last ? last + ' → ' : ''}${current} sürümüne güncellendi`;
     store.set('settings', { ...store.get('settings'), lastVersion: current });
   }
 }
@@ -219,7 +231,7 @@ let updatedNotice = null;
 // başlatınca kurar. İndirilen dosya latest.yml'deki SHA-512 ile doğrulanır. Taslak ve
 // ön sürümler dikkate alınmaz. Taşınabilir sürüm kendini güncelleyemez: yalnızca haber verir.
 const PORTABLE = !!process.env.PORTABLE_EXECUTABLE_DIR || !!(TEST && TEST.portable);
-const RELEASES_URL = 'https://github.com/grafideir/grafideir-font-library/releases/latest';
+const RELEASES_URL = 'https://github.com/grafideir/swashly/releases/latest';
 const SEMVER = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 let updater = null;
 let updateState = { state: 'idle' };
@@ -416,6 +428,9 @@ function portableKey(f) {
   return f.source === 'google' ? f.id : 'p:' + (f.psName || f.fullName);
 }
 
+const SYNC_FILE = 'swashly-sync.json';
+const LEGACY_SYNC_FILE = 'grafideir-sync.json';
+
 function syncExport() {
   const dir = store.get('settings').syncFolder;
   if (!dir) return false;
@@ -437,23 +452,38 @@ function syncExport() {
     favorites: store.get('favorites').map(toKey).filter(Boolean),
     tags: store.get('tags')
   };
-  const file = path.join(dir, 'grafideir-sync.json');
-  fs.writeFileSync(file + '.tmp', JSON.stringify(data, null, 1));
-  fs.renameSync(file + '.tmp', file);
+  // Klasörde eski adlı dosya varsa, uygulamanın eski sürümünü kullanan başka bir bilgisayar
+  // da bu klasörle eşitleniyordur: o da güncel kalsın diye eski adlı dosya da yazılır.
+  for (const name of [SYNC_FILE, LEGACY_SYNC_FILE]) {
+    const file = path.join(dir, name);
+    if (name === LEGACY_SYNC_FILE && !fs.existsSync(file)) continue;
+    fs.writeFileSync(file + '.tmp', JSON.stringify(data, null, 1));
+    fs.renameSync(file + '.tmp', file);
+  }
   return true;
 }
 
 // Senkron klasörü başka kişilerle paylaşılabilir: içeriği güvenilmez veri olarak ele alınır.
+// Hem yeni hem eski adlı dosya okunur (eski sürümü kullanan bilgisayarlar eski adı yazar);
+// içe aktarma birleştirerek çalıştığı için ikisini sırayla almak güvenlidir.
 async function syncImport() {
   const dir = store.get('settings').syncFolder;
   if (!dir) return false;
-  const file = path.join(dir, 'grafideir-sync.json');
-  if (!fs.existsSync(file)) return false;
-  if (fs.statSync(file).size > 20 * 1024 * 1024) throw new Error('senkron dosyası çok büyük');
-  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (!sanitize.isObj(data)) throw new Error('senkron dosyası tanınmadı');
+  const files = [SYNC_FILE, LEGACY_SYNC_FILE].map(n => path.join(dir, n)).filter(f => fs.existsSync(f));
+  if (!files.length) return false;
+  const all = files.map(file => {
+    if (fs.statSync(file).size > 20 * 1024 * 1024) throw new Error('senkron dosyası çok büyük');
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!sanitize.isObj(data)) throw new Error('senkron dosyası tanınmadı');
+    return data;
+  });
   const fontsDir = path.join(dir, 'fonts');
   if (fs.existsSync(fontsDir) && await addFolder(fontsDir)) await scanAll();
+  for (const data of all) importSyncData(data);
+  return true;
+}
+
+function importSyncData(data) {
   const byKey = new Map();
   for (const f of fontIndex.values()) if (!byKey.has(portableKey(f))) byKey.set(portableKey(f), f.id);
   const cols = store.get('collections');
@@ -469,7 +499,6 @@ async function syncImport() {
   for (const k of sanitize.strArray(data.favorites)) { const id = byKey.get(k); if (id) fav.add(id); }
   store.set('favorites', [...fav]);
   store.set('tags', sanitize.tags({ ...sanitize.tags(data.tags), ...store.get('tags') }));
-  return true;
 }
 
 // ---------- IPC ----------
@@ -610,7 +639,7 @@ function registerIpc() {
     if (!isStrArray(ids, 50000)) return null;
     const r = await dialog.showOpenDialog(win, { title: 'Dışa aktarılacak klasörü seç', properties: ['openDirectory', 'createDirectory'] });
     if (r.canceled) return null;
-    const safeName = sanitize.cleanStr(typeof name === 'string' ? name : '', 100).replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '') || 'GrafideirFontLibrary';
+    const safeName = sanitize.cleanStr(typeof name === 'string' ? name : '', 100).replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '') || 'Swashly';
     const dir = path.join(r.filePaths[0], safeName);
     fs.mkdirSync(dir, { recursive: true });
     let count = 0;

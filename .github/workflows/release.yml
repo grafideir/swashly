@@ -58,6 +58,11 @@ jobs:
       - name: Kurulum testi (kur, aç, kaldır)
         run: node test/installer.js
 
+      # Uygulamanın eski adıyla (GrafideirFontLibrary) yayımlanan 1.1.2'den yükseltme:
+      # tek kayıt, yeni kısayollar ve ayarların yeni klasöre taşınması.
+      - name: Eski sürümden yükseltme testi
+        run: node test/upgrade.js
+
       - name: Microsoft Store paketi derle
         run: npm run dist:store
 
@@ -70,7 +75,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: Store-paketi-${{ steps.meta.outputs.version }}
-          path: dist/GrafideirFontLibrary-${{ steps.meta.outputs.version }}.appx
+          path: dist/Swashly-${{ steps.meta.outputs.version }}.appx
           retention-days: 90
           compression-level: 0
           if-no-files-found: error
@@ -81,8 +86,8 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
-          $setup = "dist/GrafideirFontLibrary-$env:VERSION-setup.exe"
-          $portable = "dist/GrafideirFontLibrary-$env:VERSION-portable.exe"
+          $setup = "dist/Swashly-$env:VERSION-setup.exe"
+          $portable = "dist/Swashly-$env:VERSION-portable.exe"
           # latest.yml ve .blockmap: uygulama içi otomatik güncelleme bu dosyaları okur.
           $files = @($setup, $portable, "$setup.blockmap", 'dist/latest.yml')
           foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Derlenen dosya bulunamadı: $f" } }
