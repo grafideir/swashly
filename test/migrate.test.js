@@ -55,5 +55,25 @@ module.exports = [
       t.ok(!(a.names || []).includes('Eski koleksiyon'), 'eski kitaplık yenisinin üzerine yazılmadı');
       t.ok(fs.existsSync(path.join(legacyDir(ctx), 'library.json')), 'eski klasör silinmedi');
     }
+  },
+  {
+    name: 'kopyalanarak taşındıysa eski klasör sonraki açılışta silinir',
+    prepare(ctx) {
+      const old = legacyDir(ctx);
+      fs.mkdirSync(old, { recursive: true });
+      fs.writeFileSync(path.join(old, 'library.json'), library('Eski koleksiyon'));
+      fs.mkdirSync(ctx.userData, { recursive: true });
+      fs.writeFileSync(path.join(ctx.userData, 'library.json'), library('Eski koleksiyon'));
+      fs.writeFileSync(path.join(ctx.userData, 'eski-klasor-silinecek.txt'), old);
+      ctx.config = { legacyUserData: old };
+    },
+    steps,
+    check(r, t, ctx) {
+      const a = t.step(r, 0, 'temizlik');
+      t.ok(a.ok, 'uygulama açıldı');
+      t.ok((a.names || []).includes('Eski koleksiyon'), 'kitaplık yerinde');
+      t.ok(!fs.existsSync(legacyDir(ctx)), 'eski klasör silindi');
+      t.ok(!fs.existsSync(path.join(ctx.userData, 'eski-klasor-silinecek.txt')), 'silme işareti kaldırıldı');
+    }
   }
 ];

@@ -129,7 +129,7 @@ async function download(dest) {
     const lib = moved ? fs.readFileSync(path.join(newData, 'library.json'), 'utf8') : '';
     ok(lib.includes('Yükseltme testi'), 'eski koleksiyon yeni kitaplıkta');
     ok(fs.existsSync(path.join(newData, 'google', 'iz.txt')), 'önbellek klasörü de taşındı');
-    ok(!fs.existsSync(oldData), 'eski veri klasörü kalmadı');
+    ok(!!await until(() => !fs.existsSync(oldData), 10000, 500), `eski veri klasörü kalmadı${fs.existsSync(oldData) ? ' (içinde: ' + fs.readdirSync(oldData).join(', ') + ')' : ''}`);
     ps(`Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${exe}' } | ForEach-Object { $_.CloseMainWindow() | Out-Null }`);
     await until(() => ps(`@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${exe}' }).Count`) === '0', 20000);
     killIn(newDir);
