@@ -504,7 +504,7 @@ function renderSettings() {
       <div class="ctl">${st.watchFolder ? `<span class="path">${esc(st.watchFolder)}</span>` : '<span style="color:var(--muted)">Kapalı</span>'}<button class="btn ghost" id="sAuto">Ayarla</button></div></div>
     <h2 class="sec">Güncellemeler</h2>
     <div class="field"><div class="lbl"><b>Yeni sürümleri denetle</b><span>Açılışta ve açık kaldıkça 6 saatte bir GitHub'daki yayımlanmış sürümlere bakar. Hiçbir şey sormadan indirmez veya kurmaz.</span></div>
-      <div class="ctl"><label class="check"><input type="checkbox" id="sUpdAuto" ${st.checkUpdates !== false ? 'checked' : ''}>Otomatik denetle</label><span id="sUpdState" style="color:var(--muted);font-size:12.5px">${esc(updateStatusText())}</span><button class="btn ghost" id="sUpdNow" ${S.update && S.update.supported ? '' : 'disabled'}>${icons.sync}Şimdi denetle</button></div></div>
+      <div class="ctl"><label class="check"><input type="checkbox" id="sUpdAuto" ${st.checkUpdates !== false ? 'checked' : ''} ${S.update && S.update.store ? 'disabled' : ''}>Otomatik denetle</label><span id="sUpdState" style="color:var(--muted);font-size:12.5px">${esc(updateStatusText())}</span><button class="btn ghost" id="sUpdNow" ${S.update && S.update.supported ? '' : 'disabled'}>${icons.sync}Şimdi denetle</button></div></div>
     <h2 class="sec">Hakkında</h2>
     <div class="field"><div class="lbl"><b>GrafideirFontLibrary ${esc(S.version || '')}</b><span>Açık kaynaklı font yöneticisi · MIT lisansı</span></div><div class="ctl" style="color:var(--muted);font-size:12.5px">Aktivasyon: ${S.activationAvailable ? 'Windows GDI (kurulumsuz, oturum boyunca)' : 'kullanılamıyor'} · ${S.families.length} aile / ${S.fonts.length} stil</div></div>
   </div></div>`;

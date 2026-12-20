@@ -225,7 +225,11 @@ let updater = null;
 let updateState = { state: 'idle' };
 let updateManual = false;
 
+// Microsoft Store sürümünü Store günceller; kendi güncelleyicimiz orada çalışmaz.
+const STORE = !!process.windowsStore || !!(TEST && TEST.store);
+
 function updatesSupported() {
+  if (STORE) return false;
   return app.isPackaged || !!(TEST && TEST.updateFeed);
 }
 
@@ -294,7 +298,7 @@ function snapshot() {
     activationAvailable: activation.isAvailable(),
     downloaded: googleFonts.filter(f => google.isDownloaded(f.family, f.variant)).map(f => f.id),
     version: app.getVersion(),
-    update: { ...updateState, supported: updatesSupported(), portable: PORTABLE },
+    update: { ...updateState, supported: updatesSupported(), portable: PORTABLE, store: STORE },
     notice: store.recovered ? `Ayar dosyası bozuk olduğu için sıfırlandı. Eski dosya yedeklendi: ${path.basename(store.recovered)}` : updatedNotice
   };
 }
@@ -686,7 +690,7 @@ function registerIpc() {
   });
   handle('shell:open', (_e, url) => openExternalSafe(url));
 
-  handle('update:status', () => ({ ...updateState, supported: updatesSupported(), portable: PORTABLE }));
+  handle('update:status', () => ({ ...updateState, supported: updatesSupported(), portable: PORTABLE, store: STORE }));
   handle('update:check', () => checkForUpdates(true));
   handle('update:download', async () => {
     if (PORTABLE || updateState.state !== 'available') return false;

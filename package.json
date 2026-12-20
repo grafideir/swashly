@@ -10,7 +10,8 @@
     "test:stress": "node test/run.js --stress",
     "test:packaged": "node test/run.js --all --app dist/win-unpacked/resources/app.asar",
     "test:installer": "node test/installer.js",
-    "dist": "electron-builder --win nsis portable --publish never"
+    "dist": "electron-builder --win nsis portable --publish never",
+    "dist:store": "electron-builder --win appx --publish never"
   },
   "build": {
     "appId": "com.grafideir.fontlibrary",
@@ -62,7 +63,20 @@
         "repo": "grafideir-font-library",
         "releaseType": "release"
       }
-    ]
+    ],
+    "appx": {
+      "artifactName": "GrafideirFontLibrary-${version}.appx",
+      "identityName": "Grafideir.GrafideirFontLibrary",
+      "publisher": "CN=GrafideirTest",
+      "publisherDisplayName": "Grafideir",
+      "applicationId": "GrafideirFontLibrary",
+      "displayName": "GrafideirFontLibrary",
+      "languages": [
+        "tr-TR",
+        "en-US"
+      ],
+      "backgroundColor": "transparent"
+    }
   },
   "dependencies": {
     "electron-updater": "^6.8.11",

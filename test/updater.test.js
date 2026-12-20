@@ -202,6 +202,34 @@ module.exports = [
     }
   },
   {
+    name: 'güncelleme: Microsoft Store sürümünde kendi güncelleyicimiz çalışmaz',
+    timeout: 60,
+    async prepare(ctx) { await server(ctx, feedRoute({ yml: yml() })); ctx.config.store = true; },
+    cleanup,
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          await h.sleep(3000);
+          const manual = await window.api.updateCheck();
+          const download = await window.api.updateDownload();
+          document.querySelector('.rail-btn[data-page="settings"]').click();
+          const box = await h.until(() => document.querySelector('#sUpdAuto'));
+          return { status: await window.api.updateStatus(), manual, download, card: h.shown('#updateCard'), text: document.querySelector('#sUpdState').textContent, boxDisabled: box.disabled, nowDisabled: document.querySelector('#sUpdNow').disabled };
+        }
+      }
+    ],
+    check(r, t, ctx) {
+      const a = t.step(r, 0, 'store');
+      t.equal(ctx.requests.length, 0, 'güncelleme sunucusuna hiç gidilmedi');
+      t.ok(a.status && a.status.store === true && a.status.supported === false, 'durum: Store, kendi güncelleyici yok');
+      t.equal(a.card, '', 'güncelleme kartı gösterilmiyor');
+      t.equal(a.download, false, 'indirme isteği reddedildi');
+      t.equal(a.text, 'Güncellemeleri Microsoft Store yapar', `Ayarlar'daki yazı (${a.text})`);
+      t.ok(a.boxDisabled && a.nowDisabled, 'otomatik denetim kutusu ve "Şimdi denetle" kapalı');
+    }
+  },
+  {
     name: 'güncelleme: ayar kapalıyken sunucuya hiç gidilmez',
     timeout: 60,
     async prepare(ctx) {

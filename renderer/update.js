@@ -54,6 +54,7 @@ function render() {
 // Ayarlar sayfasındaki durum satırı
 export function updateStatusText() {
   const u = S.update || {};
+  if (u.store) return 'Güncellemeleri Microsoft Store yapar';
   if (!u.supported) return 'Geliştirme modunda güncelleme denetlenmez';
   switch (u.state) {
     case 'checking': return 'Denetleniyor…';

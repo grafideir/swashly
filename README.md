@@ -24,7 +24,7 @@ Windows için açık kaynaklı font yöneticisi. Fontları Windows'a **kurmadan*
   npm install
   npm start
   ```
-- **Paketleme:** `npm run dist` → `dist/` klasöründe kurulum dosyası ve taşınabilir exe
+- **Paketleme:** `npm run dist` → `dist/` klasöründe kurulum dosyası ve taşınabilir exe. `npm run dist:store` → Microsoft Store için MSIX paketi (`.appx`); Store sürümünü Store imzalar ve günceller, uygulamanın kendi güncelleyicisi orada kapalıdır.
 
 Ayarlar ve kitaplık bilgisi `%APPDATA%\GrafideirFontLibrary` klasöründe tutulur. Uygulama hiçbir veriyi dışarı göndermez; tek ağ trafiği Google Fonts kataloğu, font dosyaları ve (kapatılmadıysa) GitHub'daki sürüm denetimidir.
 
