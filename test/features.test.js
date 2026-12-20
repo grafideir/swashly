@@ -160,6 +160,9 @@ module.exports = [
         tab.click();
         const sliders = await h.until(() => { const s = document.querySelectorAll('input[data-axis]'); return s.length && s; }, 15000);
         if (!sliders) return { fam: fam.family, tab: true, sliders: 0, body: document.getElementById('dBody').innerText.slice(0, 200) };
+        // Metin tek satırda ölçülür: dar ekranda (CI) genişleyen metin alt satıra kayarsa
+        // ölçülen, metnin değil kutunun genişliği olur.
+        document.getElementById('axPreview').style.whiteSpace = 'nowrap';
         const width = () => { const el = document.getElementById('axPreview'); const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; };
         // Ölçmeden önce font gerçekten yüklenmiş olmalı; yoksa yedek fontla ölçülür.
         const alias = getComputedStyle(document.getElementById('axPreview')).fontFamily.split(',')[0].trim();
