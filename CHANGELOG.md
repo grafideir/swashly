@@ -5,6 +5,22 @@ oluşturulur; dosya boyutu ve SHA-256 değeri derleme sırasında eklenir. Yeni 
 buraya bir bölüm ekleyin, `package.json` içindeki sürümü güncelleyin, sonra etiketi gönderin
 (ayrıntılar README'nin "Sürüm yayınlama" bölümünde).
 
+## [1.3.0] – İngilizce arayüz, karşılaştırma, değişken fontlar, sistem tepsisi
+
+### Yenilikler
+- **İngilizce arayüz.** Swashly artık Türkçe ve İngilizce. Dil, Windows diline göre kendiliğinden seçilir; Ayarlar › Dil bölümünden değiştirilebilir. Daha önce Swashly kullananlarda arayüz Türkçe kalır.
+- **Fontları karşılaştırma.** Birden çok aileyi seçip **Karşılaştır**'a basın (seçim çubuğunda, sağ tık menüsünde ve koleksiyon menüsünde). 2–8 aile aynı metin ve boyutla alt alta gösterilir. Her satırda stil seçilebilir. **Üst üste** görünümünde her font ayrı renkte, aynı çizgi üzerinde çizilir; harf biçimlerinin farkı bir bakışta görünür.
+- **Değişken font eksenleri.** Yerel değişken fontların ayrıntı sayfasında yeni **Eksenler** sekmesi var. Kalınlık, genişlik, eğim gibi her eksen için bir kaydırıcı bulunur ve önizleme anında değişir. Ayarlanan değerler `font-variation-settings` olarak CSS'e kopyalanabilir.
+- **Sistem tepsisi.** Pencereyi kapattığınızda Swashly saatin yanındaki simgede çalışmaya devam eder ve izleme klasörü belgeleri işlemeyi sürdürür. Simgeye tıklayınca pencere açılır. Sağ tık menüsünde **Tüm etkin fontları devre dışı bırak** ve **Çıkış** var. İstemiyorsanız Ayarlar › Sistem tepsisi'nden kapatabilirsiniz.
+
+Bu sürüm 1.1.x ve 1.2.0 kurulu olanlara uygulama içinden gelir.
+
+### English
+- **English interface.** Swashly now comes in English and Turkish. The language follows Windows and can be changed in Settings › Language. Existing users keep the Turkish interface.
+- **Compare fonts.** Select several families and choose **Compare** (selection bar, right-click menu or collection menu). See 2–8 families with the same text and size, stacked, or **overlaid** in separate colors on one baseline. Each row has its own style picker.
+- **Variable font axes.** Local variable fonts get a new **Axes** tab with a slider for each axis (weight, width, slant…). The preview updates instantly, and the values can be copied as `font-variation-settings` CSS.
+- **System tray.** Closing the window keeps Swashly running in the notification area, so the watch folder keeps working. Click the icon to open the window; right-click it to deactivate all fonts or quit. You can turn this off in Settings › System tray.
+
 ## [1.2.0] – Yeni ad: Swashly
 
 Uygulamanın adı **GrafideirFontLibrary** iken **Swashly** oldu. Özellikler aynı; yalnızca ad değişti.

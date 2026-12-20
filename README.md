@@ -35,12 +35,16 @@ Ayarlar ve kitaplık bilgisi `%APPDATA%\Swashly` klasöründe tutulur (uygulaman
 - **Google Fonts** — ~1960 aile / ~8000 stil; etkinleştirilen fontlar indirilip önbelleğe alınır.
 - **Önizleme** — liste / ızgara, 8–200 px, hizalama, metin ve arka plan rengi, ters renk, hazır metinler (Türkçe pangram dahil).
 - **SuperSearch** — kategori, kalınlık, genişlik, değişken / italik / eşaralıklı, kaynak, alfabe desteği, tasarımcı.
+- **Karşılaştırma** — 2–8 aileyi aynı metin ve boyutla alt alta ya da renkli katmanlar halinde üst üste gösterir; her satırda stil seçilebilir.
+- **Değişken fontlar** — yerel değişken fontlarda kalınlık, genişlik, eğim gibi eksenler için kaydırıcılar; ayarlanan değerler CSS olarak kopyalanır.
 - **Glifler ve glif arama** — Unicode blokları, karakter / U+ kodu ile arama, kopyalama; belirli karakterleri (ör. ğ ş İ ₺) içeren fontları bulma.
 - **Lisans bilgisi** — font dosyasındaki lisans metni ve adresi, gömme izni (fsType), telif, sürüm, Türkçe desteği.
 - **CSS dışa aktarma**, **koleksiyon dışa aktarma**, **yazdırma / PDF örnek sayfası**.
 - **Koleksiyon senkronizasyonu** — OneDrive / Google Drive / Dropbox klasörü üzerinden bilgisayarlar arasında.
 - **Otomatik aktivasyon** — PSD, AI, PDF, SVG, IDML, HTML, CSS… belgelerindeki fontları bulup etkinleştirir; izleme klasörü.
 - **Renk temaları** — Koyu, Açık, Gece mavisi, Nord, Gül, Orman, Kâğıt.
+- **Sistem tepsisi** — pencere kapatılınca saatin yanındaki simgede çalışmaya devam eder (ayarlardan kapatılabilir); izleme klasörü işlemeyi sürdürür.
+- **Türkçe ve İngilizce arayüz** — Windows diline göre kendiliğinden seçilir, Ayarlar'dan değiştirilebilir. *English UI: picked from the Windows language, changeable in Settings.*
 
 ## Notlar / Notes
 
@@ -77,6 +81,7 @@ node test/run.js crash   # adında "crash"/"çökme" geçen testler; --verbose i
 | `security.test.js` | Dosya çalıştırma (RCE), `fontfile://` protokolünden dosya sızması, ayar dayatma, dış siteye gezinme, geçersiz IPC |
 | `hostile-fonts.test.js` | XSS içeren adlar, yön değiştirme karakterleri, bozuk/rastgele/boş dosyalar, TTC bombası |
 | `sync.test.js` | Kötü niyetli senkron dosyası, prototip kirletme, çoğalan koleksiyonlar |
+| `features.test.js` | İngilizce arayüzde Türkçe metin kalmaması, çeviri sözlüğünün eksiksizliği, dil ayarı, değişken font eksenleri, karşılaştırma, sistem tepsisi |
 | `crash.test.js` | Bozuk, yanlış biçimli, salt okunur ayar ve önbellek dosyalarıyla açılış (8 durum) |
 | `stress.test.js` | 120 font toplu etkinleştirme, 40 eşzamanlı istek, 300 MB belge, arama/kaydırma/glif araması |
 
