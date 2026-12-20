@@ -38,7 +38,7 @@ module.exports = {
         const fam = await h.until(() => [...document.querySelectorAll('.fam')].find(e => e.textContent.includes('GFL Cmap Full')));
         fam.click();
         const seen = {};
-        for (const tab of ['glyphs', 'info', 'css', 'styles']) {
+        for (const tab of ['glyphs', 'info', 'css', 'opentype', 'styles']) {
           const b = await h.until(() => document.querySelector(`.tab[data-tab="${tab}"]`));
           b.click();
           await h.sleep(800);

@@ -12,7 +12,7 @@ const readLib = ctx => JSON.parse(fs.readFileSync(path.join(ctx.userData, 'libra
 // önizlemeleri, glif listeleri, dosya yolları ve dil seçicideki "Türkçe" sayılmaz.
 const SCAN = `(root => {
   const c = root.cloneNode(true);
-  c.querySelectorAll('.preview, .axis-preview, .glyph-grid, .glyph-inspect, .info-grid dd, code, pre, .path, #sLang, #gsQuick, #print, option').forEach(e => e.remove());
+  c.querySelectorAll('.preview, .axis-preview, .ot-sample, .ot-preview, .glyph-grid, .glyph-inspect, .info-grid dd, code, pre, .path, #sLang, #gsQuick, #print, option').forEach(e => e.remove());
   const hits = [];
   const walk = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) { const s = walk.currentNode.nodeValue.trim(); if (/[çğışöüÇĞİŞÖÜ]/.test(s)) hits.push(s.slice(0, 80)); }
@@ -69,7 +69,7 @@ module.exports = [
           await page('settings'); await page('glyphs'); await page('auto');
           document.querySelector('.rail-btn[data-page="fonts"]').click();
           document.querySelector('.fam').click();
-          for (const tab of ['styles', 'glyphs', 'info', 'css']) {
+          for (const tab of ['styles', 'opentype', 'glyphs', 'info', 'css']) {
             document.querySelector('.tab[data-tab="' + tab + '"]').click();
             await new Promise(r => setTimeout(r, 900));
             out.hits['detail-' + tab] = scan(document.getElementById('app'));
@@ -295,6 +295,60 @@ module.exports = [
       t.equal(o.round, 1.33, 'satır aralığı iki ondalığa yuvarlandı');
       t.equal(o.bad, 1.33, 'geçersiz satır aralığı mevcut değeri korudu');
       t.equal(o.nan, 1.33, 'NaN satır aralığı mevcut değeri korudu');
+    }
+  },
+  {
+    name: 'OpenType sekmesi',
+    timeout: 90,
+    prepare(ctx) {
+      const dir = path.join(ctx.dir, 'ot');
+      fs.mkdirSync(dir);
+      fs.copyFileSync(path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts', 'arial.ttf'), path.join(dir, 'arial.ttf'));
+      ctx.writeLibrary({ folders: [{ id: 'f1', path: dir }] });
+    },
+    steps: [{
+      js: async (v, h) => {
+        await h.booted();
+        const ot = await import('./opentype.js');
+        const unit = {
+          vis: ot.visibleFeatures(['ccmp', 'mark', 'ss01', 'ss01', '"x"y', 'liga', 'kern']),
+          css: ot.featureSettingsCss({ ss01: 1, liga: 0 }),
+          empty: ot.featureSettingsCss({}),
+          ss: ot.featureName('ss03'), cv: ot.featureName('cv12'), unk: ot.featureName('zzzz')
+        };
+        const st = await import('./state.js');
+        const pages = await import('./pages.js');
+        const fam = st.S.families.find(f => f.family === 'Arial');
+        if (!fam) return { unit, fam: null };
+        pages.openDetail(fam.key);
+        document.querySelector('.tab[data-tab="opentype"]').click();
+        await h.until(() => document.querySelector('.ot-card'), 20000);
+        const tags = [...document.querySelectorAll('.ot-card')].map(e => e.dataset.tag);
+        const pv = () => getComputedStyle(document.getElementById('otPreview')).fontFeatureSettings;
+        const card = tag => document.querySelector('.ot-card[data-tag="' + tag + '"]');
+        const cardOn = card('kern').classList.contains('on') && card('kern').getAttribute('aria-pressed') === 'true';
+        const before = pv();
+        card('onum').click();
+        card('kern').click();
+        return { unit, tags, before, after: pv(), cardOn, kernOff: !card('kern').classList.contains('on') };
+      }
+    }],
+    check(r, t) {
+      const o = t.step(r, 0, 'OpenType');
+      const u = o.unit || {};
+      t.equal(JSON.stringify(u.vis), '["ss01","liga","kern"]', 'gizli, tekrar eden ve bozuk etiketler atıldı');
+      t.equal(u.css, '"liga" 0, "ss01" 1', 'CSS yalnızca değişenleri alfabetik yazıyor');
+      t.equal(u.empty, 'normal', 'değişiklik yoksa normal');
+      t.equal(u.ss, 'Stil takımı 3', 'stil takımı adı');
+      t.equal(u.cv, 'Karakter çeşidi 12', 'karakter çeşidi adı');
+      t.equal(u.unk, 'zzzz', 'bilinmeyen etiket koduyla gösterilir');
+      const tags = o.tags || [];
+      t.ok(['ss01', 'onum', 'frac'].every(x => tags.includes(x)), 'Arial\'ın özellikleri listelendi (' + tags.join(' ') + ')');
+      t.ok(!tags.some(x => ['ccmp', 'mark', 'mkmk'].includes(x)), 'zorunlu özellikler gizli');
+      t.equal(tags.filter(x => x === 'ss01').length, 1, 'her etiket bir kez');
+      t.ok(o.cardOn, 'kern kartı başta açık görünüyor');
+      t.ok(o.kernOff, 'kern kartı kapatılabildi');
+      t.ok(/"kern" 0/.test(o.after || '') && /"onum"(?: 1)?(?:,|$)/.test(o.after || ''), 'kartlar önizlemeyi değiştirdi (' + o.before + ' → ' + o.after + ')');
     }
   }
 ];

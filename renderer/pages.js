@@ -5,10 +5,11 @@ import { S, api, setActive, toggleStyles, stateOf, toggleFavorite, newCollection
 import { ensureFace, requestFace } from './fontload.js';
 import { updateStatusText } from './update.js';
 import { t, LOCALE } from './i18n.js';
+import { OT_GROUPS, OT_DEFAULT_ON, visibleFeatures, featureName, featureGroup, featureSample, featureSettingsCss, featureState } from './opentype.js';
 
 let ctx = null;
 let currentPage = null;
-let detail = null;   // { key, tab, styleId, glyph: {...}, axes: {...} }
+let detail = null;   // { key, tab, styleId, glyph: {...}, axes: {...}, ot: {...} }
 let cmp = null;      // { keys, mode, styles: {key: styleId}, text, size }
 const autoLog = [];
 
@@ -68,7 +69,7 @@ export function openDetail(key, styles) {
   if (!fam) return;
   hideAll();
   currentPage = 'detail';
-  detail = { key, tab: 'styles', subset: styles && styles.length < fam.styles.length ? styles.map(s => s.id) : null, styleId: fam.rep.id, glyph: { block: '', q: '', limit: 600, sel: null }, axes: null };
+  detail = { key, tab: 'styles', subset: styles && styles.length < fam.styles.length ? styles.map(s => s.id) : null, styleId: fam.rep.id, glyph: { block: '', q: '', limit: 600, sel: null }, axes: null, ot: null };
   $('#detailPage').hidden = false;
   renderDetail();
 }
@@ -81,7 +82,7 @@ const hasAxesTab = fam => fam.variable && fam.source !== 'google';
 function renderDetail() {
   const page = $('#detailPage');
   const fam = famOf();
-  const tabs = [['styles', t('Stiller')], ...(hasAxesTab(fam) ? [['axes', t('Eksenler')]] : []), ['glyphs', t('Glifler')], ['info', t('Bilgi ve lisans')], ['css', 'CSS']];
+  const tabs = [['styles', t('Stiller')], ...(hasAxesTab(fam) ? [['axes', t('Eksenler')]] : []), ['opentype', 'OpenType'], ['glyphs', t('Glifler')], ['info', t('Bilgi ve lisans')], ['css', 'CSS']];
   page.innerHTML = `<div class="page-head" id="dHead"></div>
     <div class="tabs">${tabs.map(([k, l]) =>
       `<button class="tab ${detail.tab === k ? 'active' : ''}" data-tab="${k}">${esc(l)}</button>`).join('')}</div>
@@ -133,6 +134,7 @@ function renderDetailBody() {
   body.classList.toggle('noselect', detail.tab === 'glyphs');
   if (detail.tab === 'styles') return renderStyles(body);
   if (detail.tab === 'axes') return renderAxes(body);
+  if (detail.tab === 'opentype') return renderOpenType(body);
   if (detail.tab === 'glyphs') return renderGlyphs(body);
   if (detail.tab === 'info') return renderInfo(body);
   if (detail.tab === 'css') return renderCssTab(body);
@@ -206,6 +208,7 @@ async function renderAxes(body) {
     const css = variationCss(values);
     $('#axPreview').style.fontVariationSettings = css;
     $('#axPreview2').style.fontVariationSettings = css;
+    $('#axPreview').style.fontFeatureSettings = $('#axPreview2').style.fontFeatureSettings = appliedSettings(d.id).features;
     for (const [tag] of axes) { const el = $(`[data-av="${tag}"]`); if (el) el.textContent = fmtNum(values[tag]); }
   };
   $('#axBody').oninput = e => {
@@ -216,6 +219,69 @@ async function renderAxes(body) {
   };
   $('#axReset').onclick = () => { if (!detail) return; detail.axes = null; renderAxes(body); };
   $('#axCopy').onclick = () => copyText(`font-family: '${fam.family.replace(/'/g, "\\'")}';\nfont-variation-settings: ${variationCss(values)};`, t('CSS panoya kopyalandı'));
+  apply();
+}
+
+// Sekmelerde aynı stil için yapılan OpenType ve eksen seçimleri (Şelale ve önizlemeler kullanır).
+function appliedSettings(styleId) {
+  return {
+    features: detail && detail.ot && detail.ot.id === styleId ? featureSettingsCss(detail.ot.on) : 'normal',
+    variations: detail && detail.axes && detail.axes.id === styleId ? variationCss(detail.axes.values) : ''
+  };
+}
+
+// ---------- OpenType özellikleri ----------
+// Fontun açılıp kapatılabilen özellikleri örnekli kartlar olarak; seçim önizlemeye anında uygulanır.
+async function renderOpenType(body) {
+  const fam = famOf();
+  if (!fam.styles.some(s => s.id === detail.styleId)) detail.styleId = fam.rep.id;
+  body.innerHTML = `<div class="glyph-tools">${fam.styles.length > 1 ? `<select id="otStyle">${fam.styles.map(s => `<option value="${esc(s.id)}" ${s.id === detail.styleId ? 'selected' : ''}>${esc(s.style)}</option>`).join('')}</select>` : ''}
+    <span style="color:var(--muted);font-size:12px">${esc(t('Bir özelliğe tıklayınca önizlemede açılır ya da kapanır.'))}</span></div>
+    <div id="otBody"><div style="color:var(--muted)">${esc(t('Okunuyor…'))}</div></div>`;
+  if ($('#otStyle')) $('#otStyle').onchange = e => { if (!detail) return; detail.styleId = e.target.value; renderOpenType(body); };
+  let d;
+  try { d = await loadDetails(detail.styleId); } catch (e) { if ($('#otBody')) $('#otBody').textContent = t('Dosya okunamadı: {msg}', { msg: e.message }); return; }
+  if (!body.isConnected || !detail || detail.tab !== 'opentype') return;
+  const tags = visibleFeatures(d.features);
+  if (!d.alias) { $('#otBody').innerHTML = `<div class="glyph-msg">${esc(t('Bu font önizlenemiyor: dosya tarayıcının font denetiminden geçemedi.'))}</div>`; return; }
+  if (!tags.length) { $('#otBody').innerHTML = `<div class="glyph-msg">${esc(t('Bu fontta açılıp kapatılabilen OpenType özelliği yok.'))}</div>`; return; }
+  if (!detail.ot || detail.ot.id !== d.id) detail.ot = { id: d.id, on: {} };
+  const on = detail.ot.on;
+  const st = S.st.settings;
+  const color = st.color ? `color:${st.color};` : '';
+  const family = `font-family:'${d.alias}',sans-serif;`;
+  const card = tag => `<button class="ot-card" data-tag="${tag}" aria-pressed="false"><span class="ot-name">${esc(featureName(tag))}</span><code>${tag}</code><span class="dot"></span>
+      <span class="ot-demo" style="${family}"><span class="ot-sample off" data-v="0">${esc(featureSample(tag))}</span><span class="ar">→</span><span class="ot-sample" data-v="1">${esc(featureSample(tag))}</span></span></button>`;
+  const groups = OT_GROUPS.map(([id, name]) => [name, tags.filter(tag => featureGroup(tag) === id)]).filter(([, list]) => list.length);
+  $('#otBody').innerHTML = `<div class="code-actions" style="margin:0 0 14px"><button class="btn ghost" id="otReset">${icons.reset}${t('Varsayılana dön')}</button><button class="btn" id="otCopy">${icons.copy}${t('CSS’i kopyala')}</button></div>
+    <div class="preview axis-preview ot-preview" lang="${previewLang(text())}" id="otPreview" style="${family}font-size:${Math.max(st.size, 48)}px;${color}">${esc(text())}</div>
+    <div class="preview axis-preview small ot-preview" id="otAlpha" style="${family}font-size:20px;${color}">ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ abcçdefgğhıijklmnoöprsştuüvyz 0123456789 1/2 3/4</div>
+    ${groups.map(([name, list]) => `<h2 class="sec">${esc(t(name))}</h2><div class="ot-cards">${list.map(card).join('')}</div>`).join('')}`;
+  for (const el of $$('#otBody .ot-sample')) el.style.fontFeatureSettings = `"${el.closest('.ot-card').dataset.tag}" ${el.dataset.v}`;
+  const apply = () => {
+    const css = featureSettingsCss(on);
+    const vars = appliedSettings(d.id).variations;
+    for (const el of [$('#otPreview'), $('#otAlpha')]) { el.style.fontFeatureSettings = css; el.style.fontVariationSettings = vars || 'normal'; }
+    for (const c of $$('#otBody .ot-card')) {
+      const isOn = featureState(on, c.dataset.tag) === 1;
+      c.classList.toggle('on', isOn);
+      c.setAttribute('aria-pressed', String(isOn));
+      $('.dot', c).classList.toggle('on', isOn);
+    }
+  };
+  $('#otBody').onclick = e => {
+    const c = e.target.closest('.ot-card');
+    if (!c) return;
+    const tag = c.dataset.tag;
+    const next = 1 - featureState(on, tag);
+    if (next === (OT_DEFAULT_ON.has(tag) ? 1 : 0)) delete on[tag]; else on[tag] = next;
+    apply();
+  };
+  $('#otReset').onclick = () => { if (!detail) return; detail.ot = null; renderOpenType(body); };
+  $('#otCopy').onclick = () => {
+    const vars = appliedSettings(d.id).variations;
+    copyText(`font-family: '${fam.family.replace(/'/g, "\\'")}';\nfont-feature-settings: ${featureSettingsCss(on)};${vars ? `\nfont-variation-settings: ${vars};` : ''}`, t('CSS panoya kopyalandı'));
+  };
   apply();
 }
 

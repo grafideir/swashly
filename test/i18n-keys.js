@@ -25,6 +25,11 @@ function indirectKeys() {
   }
   for (const m of block('const THEMES = [', '];').matchAll(/\[\s*'\w+'\s*,\s*'([^']+)'/g)) keys.push(m[1]);
   for (const m of block('const AXIS_NAMES = {', '};').matchAll(/:\s*'([^']+)'/g)) keys.push(m[1]);
+  // OpenType özellik adları ve grup adları (renderer/opentype.js)
+  const ot = fs.readFileSync(path.join(DIR, 'opentype.js'), 'utf8');
+  const otBlock = (start, end) => { const i = ot.indexOf(start); const j = ot.indexOf(end, i); return i >= 0 && j > i ? ot.slice(i, j) : ''; };
+  for (const m of otBlock('export const OT_NAMES = {', '};').matchAll(/:\s*'([^']+)'/g)) keys.push(m[1]);
+  for (const m of otBlock('export const OT_GROUPS = [', '];').matchAll(/^\s*\[\s*'\w+'\s*,\s*'([^']+)'\s*,\s*\[/gm)) keys.push(m[1]);
   // Bilgi sekmesindeki satır başlıkları: add('…') ve add2('…')
   for (const m of pages.matchAll(/\badd2?\(\s*'([A-ZÇĞİÖŞÜ][^']*)'/g)) keys.push(m[1]);
   // Yardım: kısayol adları ve ipuçları

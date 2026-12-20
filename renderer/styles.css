@@ -344,3 +344,16 @@ kbd { background: var(--sel); border-radius: 4px; padding: 1px 6px; font: 12px C
 .cmp-stage { position: relative; overflow-x: auto; overflow-y: hidden; padding-bottom: 8px; }
 .cmp-layer { white-space: pre; overflow: visible; line-height: 1.25; opacity: .72; width: max-content; min-width: 100%; }
 .cmp-layer + .cmp-layer { position: absolute; inset: 0 0 auto 0; }
+
+/* OpenType özellikleri */
+.ot-preview { overflow-wrap: anywhere; }
+.ot-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; max-width: 1100px; }
+.ot-card { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.ot-card:hover { border-color: var(--dim); }
+.ot-card.on { border-color: var(--accent); }
+.ot-card .ot-name { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ot-card code { color: var(--dim); font-size: 11px; }
+.ot-card .ot-demo { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--preview); font-size: 22px; line-height: 1.3; white-space: nowrap; overflow: hidden; }
+.ot-card .ot-sample { overflow: hidden; text-overflow: ellipsis; }
+.ot-card .ot-sample.off { opacity: .5; }
+.ot-card .ar { flex: none; color: var(--dim); font: 12px "Segoe UI", sans-serif; }
