@@ -2,6 +2,19 @@
 
 Partner Center → GrafideirFontLibrary → gönderim → **Store listings** alanlarına yapıştırılır. Türkçe ve İngilizce için ayrı birer liste açın.
 
+## Yeni sürümü Store'a gönderme
+
+1. GitHub'da sürüm etiketini gönderin (README → "Sürüm yayınlama"). **Release** iş akışı Store paketini de derler ve denetler.
+2. İş akışının Actions sayfasında en alttaki **Artifacts** bölümünden `Store-paketi-<sürüm>`'ü indirin, zip'ten çıkarın (içinde `GrafideirFontLibrary-<sürüm>.appx` var). Sayfanın özetinde paketin kimliği, sürümü ve SHA-256 değeri yazar.
+3. Partner Center → **Apps and games** → GrafideirFontLibrary → **Update** ile yeni bir gönderim açın. Önceki gönderimdeki her şey kopyalanır.
+4. **Packages**: eski paketi kaldırıp yenisini sürükleyin, **Save**.
+5. **Store listings**: her iki dilde **What's new in this version** alanına CHANGELOG'daki notun kısa hâlini yazın, **Save**.
+6. **Submit for certification**. İnceleme birkaç saat ile 3 iş günü sürer; sonuç e-postayla gelir.
+
+Store her gönderimde paket sürümünün bir öncekinden büyük olmasını ister; `package.json` sürümü zaten her sürümde artar (1.1.2 → paket 1.1.2.0).
+
+Not: Paket runFullTrust kullandığı için Properties'te gizlilik politikası adresi zorunludur. Partner Center adres kutusunu yalnızca "Yes, my product uses personal information" seçilince gösterir; uygulama veri toplamasa da bu seçenekle adres girilir. Politika metni ([PRIVACY.md](../../PRIVACY.md)) veri toplanmadığını açıkça söyler.
+
 ## Türkçe (tr-TR)
 
 **Kısa açıklama**
@@ -80,10 +93,10 @@ font manager, fonts, google fonts, typography, font activation, glyphs, typeface
 
 ## Gönderim seçenekleri (Submission options)
 
-**Restricted capabilities → runFullTrust gerekçesi** (İngilizce yazın):
+**Restricted capabilities → runFullTrust gerekçesi** (İngilizce, en fazla 500 karakter; ilk gönderimde kullanılan metin):
 
-> GrafideirFontLibrary is a desktop (Win32/Electron) font manager. Its core feature is activating fonts for the current Windows session without installing them, so that other applications (e.g. Adobe Photoshop, Microsoft Word) can use them. This requires calling the Win32 GDI APIs AddFontResourceExW / RemoveFontResourceExW and broadcasting WM_FONTCHANGE, and reading font files from folders the user chooses. These are not available to apps without full trust. The app does not install drivers, services or system fonts, and does not modify system settings.
+> Desktop (Win32/Electron) font manager. Its core feature activates fonts for the current Windows session without installing them, so other apps (e.g. Photoshop, Word) can use them. This needs the Win32 GDI APIs AddFontResourceExW/RemoveFontResourceExW, a WM_FONTCHANGE broadcast, and reading font files from folders the user picks, which require full trust. The app installs no drivers, services or system fonts and changes no system settings.
 
-**Notes for certification** (İngilizce):
+**Notes for certification** (İngilizce; Partner Center'da sol menüdeki **Additional Testing Information** sayfasına girilir):
 
 > No account or sign-in is needed. To test the main feature: start the app, wait for the Google Fonts catalog to load, find a family (e.g. "Pacifico") and turn on its switch. Then open Paint (Text tool) or Microsoft Word: the font is listed and usable. Turning the switch off removes it again. The app's own update checker is disabled in the Store build; updates come from the Store. The interface is in Turkish.

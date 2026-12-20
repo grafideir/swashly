@@ -87,8 +87,8 @@ Testler etkinleştirdikleri fontları sonunda Windows'tan kaldırır ve geçici 
 
 Derleme ve sürüm oluşturma GitHub Actions ile otomatiktir:
 
-- **CI** (`.github/workflows/ci.yml`): her gönderimde ve çekme isteğinde testleri çalıştırır, exe'yi derler, paketlenmiş uygulamayı da test eder. Exe, Actions sayfasında 14 gün indirilebilir kalır.
-- **Release** (`.github/workflows/release.yml`): `v1.2.3` biçiminde bir etiket gönderildiğinde testleri çalıştırır, exe'yi derler ve notları hazır bir **taslak** sürüm oluşturur. Notlar `CHANGELOG.md`'den alınır; dosya boyutu ve SHA-256 otomatik eklenir.
+- **CI** (`.github/workflows/ci.yml`): her gönderimde ve çekme isteğinde testleri çalıştırır, exe'yi derler, paketlenmiş uygulamayı da test eder, Microsoft Store paketini derleyip denetler. Exe, Actions sayfasında 14 gün indirilebilir kalır.
+- **Release** (`.github/workflows/release.yml`): `v1.2.3` biçiminde bir etiket gönderildiğinde testleri çalıştırır, exe'yi derler ve notları hazır bir **taslak** sürüm oluşturur. Notlar `CHANGELOG.md`'den alınır; dosya boyutu ve SHA-256 otomatik eklenir. Microsoft Store paketi (`.appx`) de derlenir, `scripts/check-appx.ps1` ile kimliği ve sürümü denetlenir ve iş akışının Actions sayfasında 90 gün saklanır.
 
 Yeni sürüm için:
 
@@ -100,10 +100,11 @@ Yeni sürüm için:
    git push origin v1.0.2
    ```
 4. Actions'taki **Release** iş akışı bitince (~10 dk) GitHub → **Releases**'ta taslak sürüm belirir. Gözden geçirip **Publish release** ile yayınlayın.
+5. Microsoft Store: aynı iş akışının sayfasında, en alttaki **Artifacts** bölümünden `Store-paketi-1.0.2`'yi indirip zip'ten çıkarın. Partner Center → GrafideirFontLibrary → **Update** (yeni gönderim) → **Packages**'a yükleyin, gerekirse "What's new" alanını doldurup **Submit for certification**'a basın. Ayrıntılar: [docs/store/listing.md](docs/store/listing.md).
 
 Etiket `package.json` sürümüyle eşleşmezse, `CHANGELOG.md`'de bölüm yoksa ya da bir test başarısız olursa sürüm oluşturulmaz.
 
-*Releases are built by GitHub Actions: push a `vX.Y.Z` tag matching `package.json` with a `CHANGELOG.md` section, and a draft release with the exe and its SHA-256 appears under Releases.*
+*Releases are built by GitHub Actions: push a `vX.Y.Z` tag matching `package.json` with a `CHANGELOG.md` section, and a draft release with the exe and its SHA-256 appears under Releases. The Microsoft Store package is checked and kept as a workflow artifact for 90 days.*
 
 ## Katkı / Contributing
 

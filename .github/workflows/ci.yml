@@ -1,6 +1,7 @@
 # Her gönderimde ve çekme isteğinde: testleri çalıştırır, kurulum dosyasını ve
 # taşınabilir exe'yi derler, kurulumu deneyip kaldırır ve exe'leri
-# Actions sayfasında 14 gün indirilebilir bırakır (sürüm yayınlamaz).
+# Actions sayfasında 14 gün indirilebilir bırakır, Microsoft Store paketini derleyip
+# denetler (sürüm yayınlamaz).
 name: CI
 
 on:
@@ -20,7 +21,7 @@ concurrency:
 jobs:
   test-and-build:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
 
@@ -43,6 +44,14 @@ jobs:
 
       - name: Kurulum testi (kur, aç, kaldır)
         run: node test/installer.js
+
+      # Store paketi her gönderimde derlenip denetlenir; bozulursa sürüm etiketinden önce fark edilir.
+      - name: Microsoft Store paketi derle ve denetle
+        shell: pwsh
+        run: |
+          npm run dist:store
+          if ($LASTEXITCODE) { throw 'Store paketi derlenemedi.' }
+          ./scripts/check-appx.ps1
 
       - name: Exe'leri sakla
         uses: actions/upload-artifact@v7

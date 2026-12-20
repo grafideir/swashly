@@ -2,6 +2,7 @@
 # taşınabilir exe'yi derler, kurulumu dener,
 # CHANGELOG.md'den sürüm notunu hazırlar (boyut ve SHA-256 eklenir) ve TASLAK bir
 # GitHub sürümü oluşturur. Taslağı GitHub'da gözden geçirip "Publish release" ile yayınlayın.
+# Microsoft Store paketini (.appx) de derleyip denetler; Actions sayfasında 90 gün saklar.
 name: Release
 
 on:
@@ -57,6 +58,23 @@ jobs:
       - name: Kurulum testi (kur, aç, kaldır)
         run: node test/installer.js
 
+      - name: Microsoft Store paketi derle
+        run: npm run dist:store
+
+      - name: Store paketini denetle
+        run: ./scripts/check-appx.ps1 | Tee-Object -FilePath store-check.txt
+
+      # Store paketi GitHub sürümüne eklenmez (imzasızdır, Store dışında kurulamaz).
+      # Actions sayfasından indirilip Partner Center'a yüklenir.
+      - name: Store paketini sakla
+        uses: actions/upload-artifact@v7
+        with:
+          name: Store-paketi-${{ steps.meta.outputs.version }}
+          path: dist/GrafideirFontLibrary-${{ steps.meta.outputs.version }}.appx
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
+
       - name: Taslak sürüm oluştur
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,3 +92,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Sürüm oluşturulamadı.' }
           "### Taslak sürüm hazır: $title" >> $env:GITHUB_STEP_SUMMARY
           Get-Content release-notes.md -Encoding utf8 >> $env:GITHUB_STEP_SUMMARY
+          "`n### Microsoft Store paketi`nBu sayfanın altındaki **Artifacts** bölümünden indirip Partner Center'a yükleyin.`n" >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
+          Get-Content store-check.txt -Encoding utf8 >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
