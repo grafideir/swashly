@@ -1,4 +1,5 @@
-// 1.3.0 özellikleri: İngilizce arayüz, değişken font eksenleri, karşılaştırma, sistem tepsisi.
+// 1.3.0 ve 1.4.0 özellikleri: İngilizce arayüz, değişken font eksenleri, karşılaştırma, sistem tepsisi;
+// OpenType ve Şelale sekmeleri, satır aralığı, Sistem teması, başlangıç, çıkışta kapatma, canlı klasörler.
 const fs = require('fs');
 const path = require('path');
 const { uniqueFonts } = require('./fixtures');
@@ -256,6 +257,44 @@ module.exports = [
       const s = readLib(ctx).settings;
       t.ok(s.trayHintShown === true, 'tepsi bilgisi bir kez gösterildi olarak işaretlendi');
       t.ok(s.tray === false, 'tepsi ayarı kapatılabiliyor');
+    }
+  },
+  {
+    name: 'ayarlar: 1.4.0 ayarları doğrulanır',
+    timeout: 60,
+    prepare(ctx) {
+      const a = path.join(ctx.dir, 'a'), b = path.join(ctx.dir, 'b');
+      fs.mkdirSync(a); fs.mkdirSync(b);
+      ctx.writeLibrary({
+        folders: [{ id: 'fa', path: a, autoActivate: true }, { id: 'fb', path: b, autoActivate: 'evet' }],
+        settings: { lineHeight: 5, deactivateOnQuit: 'evet' }
+      });
+    },
+    steps: [{
+      js: async (v, h) => {
+        await h.booted();
+        const s0 = (await window.api.init()).state;
+        const set = async lh => {
+          const s = (await window.api.init()).state.settings;
+          await window.api.set('settings', { ...s, lineHeight: lh });
+          return (await window.api.init()).state.settings.lineHeight;
+        };
+        return {
+          lh: s0.settings.lineHeight, dq: s0.settings.deactivateOnQuit, folders: s0.folders,
+          low: await set(0.1), round: await set(1.333), bad: await set('x'), nan: await set(NaN)
+        };
+      }
+    }],
+    check(r, t) {
+      const o = t.step(r, 0, 'ayarlar');
+      t.equal(o.lh, 2, 'aralık dışı satır aralığı 2.0\'a sıkıştırıldı');
+      t.equal(o.dq, false, 'geçersiz "çıkışta kapat" değeri kapalıya döndü');
+      t.equal(o.folders && o.folders[0].autoActivate, true, 'klasörün autoActivate: true değeri korundu');
+      t.ok(o.folders && !('autoActivate' in o.folders[1]), 'geçersiz autoActivate değeri atıldı');
+      t.equal(o.low, 0.8, 'satır aralığı alt sınırı 0.8');
+      t.equal(o.round, 1.33, 'satır aralığı iki ondalığa yuvarlandı');
+      t.equal(o.bad, 1.33, 'geçersiz satır aralığı mevcut değeri korudu');
+      t.equal(o.nan, 1.33, 'NaN satır aralığı mevcut değeri korudu');
     }
   }
 ];

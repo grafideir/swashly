@@ -39,7 +39,9 @@ function folders(v) {
     const p = path.resolve(f.path);
     if (seen.has(p.toLowerCase())) continue;
     seen.add(p.toLowerCase());
-    out.push({ id: typeof f.id === 'string' && f.id ? f.id.slice(0, 64) : newId('f'), path: p });
+    const item = { id: typeof f.id === 'string' && f.id ? f.id.slice(0, 64) : newId('f'), path: p };
+    if (f.autoActivate === true) item.autoActivate = true; // yalnızca bu bilgisayarın ayarı, senkronlanmaz
+    out.push(item);
   }
   return out;
 }
@@ -106,7 +108,9 @@ function settings(v, defaults) {
     sectionsClosed: closed,
     lang: pick('lang', oneOf(['auto', 'tr', 'en'])),
     tray: pick('tray', isBool),
-    trayHintShown: pick('trayHintShown', isBool)
+    trayHintShown: pick('trayHintShown', isBool),
+    lineHeight: Number.isFinite(s.lineHeight) ? Math.round(Math.min(2, Math.max(0.8, s.lineHeight)) * 100) / 100 : d.lineHeight,
+    deactivateOnQuit: pick('deactivateOnQuit', isBool)
   };
 }
 

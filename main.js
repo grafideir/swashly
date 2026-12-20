@@ -50,7 +50,7 @@ process.on('unhandledRejection', e => logError('rejection', e));
 if (migration === 'failed') logError('migrate', new Error(`eski veri klasörü (${LEGACY_NAME}) taşınamadı`));
 
 const DEFAULTS = {
-  folders: [],          // [{id, path}]
+  folders: [],          // [{id, path, autoActivate?}]
   active: [],           // font id'leri
   favorites: [],
   recent: [],           // [{id, t}]
@@ -61,7 +61,7 @@ const DEFAULTS = {
     theme: 'dark', previewText: 'The quick brown fox jumps over the lazy dog.', size: 42,
     view: 'list', align: 'left', invert: false, color: '', bg: '', sort: 'az',
     sidebar: true, syncFolder: '', watchFolder: '', autoActivate: true, checkUpdates: true, lastVersion: '', sectionsClosed: {},
-    lang: 'auto', tray: true, trayHintShown: false
+    lang: 'auto', tray: true, trayHintShown: false, lineHeight: 1.25, deactivateOnQuit: false
   }
 };
 const store = new Store(path.join(userDir, 'library.json'), DEFAULTS, {
@@ -532,7 +532,8 @@ function handle(ch, fn) {
 const SETTABLE = {
   settings(v) {
     const cur = store.get('settings');
-    const next = sanitize.settings(v, DEFAULTS.settings);
+    // Geçersiz bir değer varsayılana değil, o anki değere döner.
+    const next = sanitize.settings(v, { ...DEFAULTS.settings, ...cur });
     // Klasör yolları yalnızca kullanıcının iletişim kutusunda seçtiği değerlere değişebilir.
     for (const k of ['syncFolder', 'watchFolder']) {
       if (next[k] && next[k] !== cur[k] && !pickedFolders.has(next[k])) next[k] = cur[k];
