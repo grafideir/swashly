@@ -104,9 +104,11 @@ const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Obj
     ok(title === NAME, `uygulama penceresi açıldı (${title || 'pencere yok'})`);
     const inited = await until(() => fs.existsSync(cache) && fs.statSync(cache).mtimeMs > before, 60000, 1000);
     ok(!!inited, 'uygulama kitaplığı yükledi');
+    // Pencereyi kapatmak uygulamayı sistem tepsisine gizler (varsayılan ayar): süreç çalışmaya
+    // devam eder, görünür pencere kalmaz.
     ps(`Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${exe}' } | ForEach-Object { $_.CloseMainWindow() | Out-Null }`);
-    const closed = await until(() => appProcesses(dir) === '0', 20000);
-    ok(!!closed, 'uygulama normal kapandı');
+    const hidden = await until(() => !ps(`(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${exe}' -and $_.MainWindowTitle } | Select-Object -First 1).MainWindowTitle`), 20000, 500);
+    ok(!!hidden && appProcesses(dir) !== '0', 'pencere kapatılınca uygulama tepside çalışmaya devam ediyor');
     killApp(dir);
     const log = path.join(userData, 'error.log');
     const logText = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
@@ -126,8 +128,6 @@ const killApp = dir => ps(`Get-Process -ErrorAction SilentlyContinue | Where-Obj
     ok(uninstallCount() === 1, `"Uygulamalar" listesinde tek kayıt var (${uninstallCount()})`);
     const reopened = await until(() => ps(`(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${exe}' -and $_.MainWindowTitle } | Select-Object -First 1).MainWindowTitle`), 60000, 1000);
     ok(reopened === NAME, `güncellemeden sonra uygulama kendiliğinden açıldı (${reopened || 'pencere yok'})`);
-    ps(`Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${exe}' } | ForEach-Object { $_.CloseMainWindow() | Out-Null }`);
-    await until(() => appProcesses(dir) === '0', 20000);
     killApp(dir);
     ok(fs.existsSync(path.join(userData, 'library.json')), 'güncellemeden sonra kitaplık yerinde');
 

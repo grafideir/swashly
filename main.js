@@ -861,6 +861,9 @@ function createWindow() {
   win.on('maximize', () => send('maximized', true));
   win.on('unmaximize', () => send('maximized', false));
   win.on('close', hideToTray);
+  // Windows kapanırken veya oturum kapanırken tepsiye gizlenme: kapanmayı engellememeli.
+  win.on('query-session-end', () => { quitting = true; });
+  win.on('session-end', () => { quitting = true; });
   if (TEST) runTest();
 }
 
