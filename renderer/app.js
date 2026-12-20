@@ -1,6 +1,6 @@
 import { icons, hydrateIcons, setIcon } from './icons.js';
 import { $, $$, esc, toast, progress, openMenu, menuAt, closeMenu, openPopover, closePopover, prompt, confirmDialog, debounce, closeModal } from './ui.js';
-import { S, api, loadSnapshot, onChange, emit, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection,
+import { S, api, loadSnapshot, replaceFonts, onChange, emit, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection,
   removeFromCollection, renameCollection, deleteCollection, tagsOf, allTags, renameTag, visibleFamilies, countFor, saveSettings,
   defaultSuper, superActive, save, syncSets } from './state.js';
 import { requestFace, setWanted, onFaceState } from './fontload.js';
@@ -35,6 +35,25 @@ api.on('auto-activated', r => {
   S.st.active = r.active; S.st.recent = r.recent; syncSets(); emit('active');
   toast(t('{file}: {n} font otomatik etkinleştirildi', { file: r.file, n: r.ids.length }));
   pages.logAuto(r.file, r.ids);
+});
+// Kitaplık klasöründe font eklendi/silindi (canlı izleme): seçim ve kaydırma korunur.
+api.on('library-changed', r => {
+  if (!S.st) return;
+  S.st.active = r.active;
+  S.st.recent = r.recent;
+  replaceFonts(r.fonts);
+  for (const k of [...S.selection]) if (!S.famByKey.has(k)) S.selection.delete(k);
+  const top = list.scrollTop;
+  renderSidebar();
+  layoutList(true);
+  list.scrollTop = top;
+  pages.onLibraryChange();
+  if (r.quiet) return;
+  const parts = [];
+  if (r.activated) parts.push(t('{n} font yeniden etkinleştirildi', { n: r.activated }));
+  if (r.added) parts.push(t('{n} yeni font', { n: r.added }));
+  if (r.removed) parts.push(t('{n} font kaldırıldı', { n: r.removed }));
+  toast(r.name + ': ' + parts.join(', '), 5000);
 });
 
 async function boot() {

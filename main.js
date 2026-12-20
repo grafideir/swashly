@@ -99,6 +99,9 @@ function reindex() {
 
 const send = (ch, ...a) => { if (win && !win.isDestroyed()) win.webContents.send(ch, ...a); };
 
+// Aynı yol mu? (Windows'ta büyük/küçük harf ve sondaki ayraç farkı önemsiz)
+const samePath = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+
 // dir içinde mi? (önek karşılaştırması değil: "google" ile "google-meta.json" karışmasın)
 function within(dir, file) {
   const rel = path.relative(path.resolve(dir), path.resolve(file));
@@ -190,7 +193,17 @@ function restoreActive() {
 }
 
 // ---------- Tarama ----------
-async function scanAll() {
+// Taramalar tek sırada çalışır: tam tarama ile klasör izleyicisinin taraması localFonts'u
+// aynı anda değiştirmesin. Kilitli bir işin içinden scanAll() çağrılmaz (kilitlenir).
+let scanChain = Promise.resolve();
+function scanLocked(fn) {
+  const p = scanChain.then(fn, fn);
+  scanChain = p.catch(() => {});
+  return p;
+}
+const scanAll = () => scanLocked(scanAllNow);
+
+async function scanAllNow() {
   const all = [];
   const seen = new Set();
   for (const folder of store.get('folders')) {
@@ -206,6 +219,98 @@ async function scanAll() {
   localFonts = all;
   saveScanCache();
   reindex();
+  armFolderWatchers();
+}
+
+// Tek bir klasörü yeniden tarar; öteki klasörlerin fontlarına ve önbelleğine dokunmaz.
+async function rescanFolderNow(id) {
+  const folder = store.get('folders').find(f => f.id === id);
+  if (!folder) return { added: [], removed: [], activated: 0 };
+  const seen = new Set();
+  let fonts = [];
+  try { fonts = await scanner.scanFolder(folder, scanCache, null, seen); } catch (e) { logError('scan', e); }
+  const before = new Set(localFonts.filter(f => f.folderId === id).map(f => f.id));
+  const after = new Set(fonts.map(f => f.id));
+  localFonts = [...localFonts.filter(f => f.folderId !== id), ...fonts];
+  for (const k of Object.keys(scanCache)) if (within(folder.path, k) && !seen.has(k)) delete scanCache[k];
+  saveScanCache();
+  reindex();
+  const added = [...after].filter(x => !before.has(x));
+  const removed = [...before].filter(x => !after.has(x));
+  // Klasöre geri gelen etkin fontlar Windows'a yeniden yüklenir; etkin listesi değişmez.
+  const active = new Set(store.get('active'));
+  const back = added.filter(x => active.has(x)).map(x => fontIndex.get(x)).filter(f => f && !activation.isSystemFont(f.path));
+  let activated = 0;
+  if (back.length) {
+    await exclusive(async () => {
+      for (const f of back) { try { if (await activation.activate(f.path)) activated++; } catch (e) { logError('watch', e); } }
+    });
+  }
+  if (TEST) console.log('[test] rescan', id, '+' + added.length, '-' + removed.length);
+  return { added, removed, activated };
+}
+
+// ---------- Kitaplık klasörlerini canlı izleme ----------
+// Klasöre font eklenince, silinince ya da içine klasör taşınınca o klasör kısa bir beklemeden
+// sonra yeniden taranır. Toplu kopyada her dosya için ayrı tarama yapılmaz.
+const folderWatchers = new Map(); // klasör kimliği -> { watcher, timer }
+function armFolderWatchers() {
+  for (const w of folderWatchers.values()) { clearTimeout(w.timer); try { w.watcher.close(); } catch { /* */ } }
+  folderWatchers.clear();
+  for (const folder of store.get('folders')) {
+    if (!fs.existsSync(folder.path)) continue;
+    const entry = { watcher: null, timer: null };
+    const schedule = () => {
+      clearTimeout(entry.timer);
+      entry.timer = setTimeout(() => { entry.timer = null; rescanAndNotify(folder.id); }, 1500);
+    };
+    try {
+      entry.watcher = fs.watch(folder.path, { recursive: true }, (ev, name) => {
+        if (!name) return schedule();
+        const full = path.join(folder.path, name);
+        if (FONT_EXT.has(path.extname(name).toLowerCase())) {
+          // Önizleme için okunan dosya da "change" olayı verebilir: içerik değişmediyse tarama yok.
+          if (ev === 'change') {
+            const c = scanCache[full];
+            try { const st = fs.statSync(full); if (c && c.m === st.mtimeMs && c.s === st.size) return; } catch { /* silinmiş */ }
+          }
+          return schedule();
+        }
+        // Klasör olayları: içeri taşınan klasör (artık var) ya da dışarı taşınan/silinen klasör
+        // (içinde bilinen fontlar vardı). Klasörün kendi "change" olayları yok sayılır.
+        if (ev !== 'rename') return;
+        let isDir = false;
+        try { isDir = fs.statSync(full).isDirectory(); } catch { /* yok */ }
+        if (isDir || Object.keys(scanCache).some(k => within(full, k))) schedule();
+      });
+      // Klasör silinir ya da erişim kaybolursa: izleyici kapanır, son durum yine de taranır.
+      // Elle "Yeniden tara" yapılınca izleyici yeniden kurulur.
+      entry.watcher.on('error', e => {
+        logError('watch', e);
+        try { entry.watcher.close(); } catch { /* */ }
+        if (folderWatchers.get(folder.id) === entry) folderWatchers.delete(folder.id);
+        schedule();
+      });
+      folderWatchers.set(folder.id, entry);
+    } catch (e) { logError('watch', e); }
+  }
+}
+
+function rescanAndNotify(id) {
+  return scanLocked(async () => {
+    const folder = store.get('folders').find(f => f.id === id);
+    if (!folder) return;
+    const r = await rescanFolderNow(id);
+    if (!r.added.length && !r.removed.length) return;
+    const sync = store.get('settings').syncFolder;
+    send('library-changed', {
+      fonts: allFonts(), folderId: id, name: path.basename(folder.path),
+      added: r.added.length, removed: r.removed.length, activated: r.activated,
+      // Senkron klasörüne Swashly'nin kendi kopyaladığı fontlar için bildirim gösterilmez.
+      quiet: !!sync && samePath(folder.path, path.join(sync, 'fonts')),
+      active: store.get('active'), recent: store.get('recent')
+    });
+  }).catch(e => logError('watch', e));
 }
 
 async function addFolder(p) {
@@ -319,9 +424,11 @@ function scheduleUpdateChecks() {
   }, first);
 }
 
+const allFonts = () => [...googleFonts, ...localFonts];
+
 function snapshot() {
   return {
-    fonts: [...googleFonts, ...localFonts],
+    fonts: allFonts(),
     state: store.data,
     activationAvailable: activation.isAvailable(),
     downloaded: googleFonts.filter(f => google.isDownloaded(f.family, f.variant)).map(f => f.id),
@@ -934,6 +1041,17 @@ async function runTest() {
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
     if (step.themeSource) nativeTheme.themeSource = step.themeSource;
+    for (const o of step.fs || []) {
+      try {
+        if (o.op === 'copy') fs.copyFileSync(o.from, o.to);
+        else if (o.op === 'rename') fs.renameSync(o.from, o.to);
+        else if (o.op === 'remove') {
+          // Dosyası silinen font Windows'tan artık kaldırılamaz: test fontu oturumda kalmasın.
+          for (const f of activation.loadedFiles()) if (samePath(f, o.from) || within(o.from, f)) await activation.deactivate(f);
+          fs.rmSync(o.from, { recursive: true, force: true });
+        }
+      } catch (e) { console.log('[test] fs-error', o.op, e.message); }
+    }
     if (step.wait) await wait(step.wait);
     if (step.js) {
       let out;

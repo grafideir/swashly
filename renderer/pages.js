@@ -47,6 +47,28 @@ export function refresh() {
   }
 }
 
+// Ailenin stil kümesi: canlı izlemede ayrıntı sayfasının yeniden çizilmesi gerekiyor mu?
+const famSig = fam => fam.styles.map(s => s.id).join('|');
+
+// Kitaplık klasörü değişti (canlı izleme). Açık sayfa yalnızca gerekiyorsa yeniden çizilir:
+// Şelale metin kutusu gibi alanlardaki imleç boşuna kaybolmasın.
+export function onLibraryChange() {
+  if (currentPage === 'detail' && detail) {
+    const fam = S.famByKey.get(detail.key);
+    if (!fam) { ctx.showFontsPage(); return; }
+    const sig = famSig(fam);
+    if (sig !== detail.sig) { detail.sig = sig; renderDetail(); }
+  }
+  if (currentPage === 'compare' && cmp) {
+    const keys = cmp.keys.filter(k => S.famByKey.has(k));
+    if (keys.length !== cmp.keys.length) {
+      cmp.keys = keys;
+      if (keys.length) renderCompare(); else ctx.showFontsPage();
+    }
+  }
+  if (currentPage === 'settings') renderSettings();
+}
+
 export function onStateChange(what) {
   if (currentPage === 'detail' && detail) {
     if (what === 'active') updateDetailDots(); else renderDetailHead();
@@ -73,7 +95,7 @@ export function openDetail(key, styles) {
   if (!fam) return;
   hideAll();
   currentPage = 'detail';
-  detail = { key, tab: 'styles', subset: styles && styles.length < fam.styles.length ? styles.map(s => s.id) : null, styleId: fam.rep.id, glyph: { block: '', q: '', limit: 600, sel: null }, axes: null, ot: null };
+  detail = { key, tab: 'styles', subset: styles && styles.length < fam.styles.length ? styles.map(s => s.id) : null, styleId: fam.rep.id, glyph: { block: '', q: '', limit: 600, sel: null }, axes: null, ot: null, sig: famSig(fam) };
   $('#detailPage').hidden = false;
   renderDetail();
 }

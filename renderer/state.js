@@ -36,12 +36,17 @@ export function onChange(fn) { S.listeners.add(fn); }
 export function emit(what) { for (const fn of S.listeners) fn(what); }
 
 export function loadSnapshot(snap) {
-  S.fonts = snap.fonts;
   S.st = snap.state;
   S.activationAvailable = snap.activationAvailable;
   if (snap.version) S.version = snap.version;
   if (snap.update) S.update = snap.update;
   if (snap.downloaded) S.downloaded = new Set(snap.downloaded);
+  replaceFonts(snap.fonts);
+}
+
+// Font listesini ve aileleri yeniden kurar; ayarlara (S.st) dokunmaz.
+export function replaceFonts(fonts) {
+  S.fonts = fonts;
   S.byId = new Map(S.fonts.map(f => [f.id, f]));
   const map = new Map();
   for (const f of S.fonts) {

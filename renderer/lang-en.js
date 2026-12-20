@@ -478,5 +478,8 @@ export const EN = {
   'Microsoft Store sürümünde henüz yok.': 'Not available in the Microsoft Store version yet.',
   'Çıkınca fontları kapat': 'Turn fonts off on exit',
   'Swashly tamamen kapanınca etkin fontlar Windows’tan kaldırılır ve bir sonraki açılışta yeniden yüklenir. Windows kapanırken ve güncelleme kurulurken yapılmaz.': 'When Swashly fully exits, active fonts are removed from Windows and loaded again the next time it starts. This is skipped while Windows shuts down or an update installs.',
-  'Çıkışta kaldır': 'Remove on exit'
+  'Çıkışta kaldır': 'Remove on exit',
+  '{n} font yeniden etkinleştirildi': v => pl(v.n, '1 font activated again', '{n} fonts activated again'),
+  '{n} yeni font': v => pl(v.n, '1 new font', '{n} new fonts'),
+  '{n} font kaldırıldı': v => pl(v.n, '1 font removed', '{n} fonts removed')
 };

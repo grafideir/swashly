@@ -687,5 +687,157 @@ module.exports = [
       t.ok(!ctx.log.includes('[zaman aşımı]'), 'uygulama süre sınırından sonra kapandı');
       t.equal(readLib(ctx).active.length, 3, 'etkin listesi aynı');
     }
+  },
+  {
+    name: 'canlı izleme: eklenen ve silinen font listeye yansır',
+    timeout: 90,
+    prepare(ctx) {
+      const a = path.join(ctx.dir, 'A'), b = path.join(ctx.dir, 'B'), x = path.join(ctx.dir, 'x');
+      const [old] = uniqueFonts(a, 1, 'Wa');
+      uniqueFonts(b, 40, 'Wb');
+      const [nw] = uniqueFonts(x, 1, 'Wn');
+      ctx.writeLibrary({ folders: [{ id: 'fa', path: a }, { id: 'fb', path: b }], settings: { view: 'list', size: 42 } });
+      return { a, oldFile: old.file, newFile: nw.file };
+    },
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          const st = await import('./state.js');
+          // Bildirimler birkaç saniyede kaybolur: hepsini topla.
+          window.__toasts = [];
+          new MutationObserver(() => { const el = document.getElementById('toast'); if (!el.hidden) window.__toasts.push(el.textContent); })
+            .observe(document.getElementById('toast'), { childList: true, characterData: true, subtree: true, attributes: true });
+          const row = (await h.until(() => document.querySelectorAll('#list .row')[1], 10000));
+          row.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+          const list = document.getElementById('list');
+          list.scrollTop = 150;
+          await h.sleep(300);
+          return { fams: st.S.families.length, sel: [...st.S.selection], top: list.scrollTop };
+        }
+      },
+      {
+        fs: v => [{ op: 'copy', from: v.newFile, to: path.join(v.a, 'Wn001.ttf') }, { op: 'remove', from: v.oldFile }],
+        js: async (v, h) => {
+          const st = await import('./state.js');
+          const t0 = Date.now();
+          const has = n => st.S.families.some(f => f.family === n);
+          const ok = await h.until(() => has('Wn001') && !has('Wa001'), 10000);
+          await h.sleep(300);
+          return { ok: !!ok, ms: Date.now() - t0, sel: [...st.S.selection], top: document.getElementById('list').scrollTop, toasts: window.__toasts };
+        }
+      },
+      { wait: 800, js: () => true }
+    ],
+    check(r, t, ctx) {
+      const a = t.step(r, 0, 'başlangıç');
+      const b = t.step(r, 1, 'değişiklik');
+      t.equal(a.fams, 41, 'başta 41 aile');
+      t.ok(b.ok, 'yeni font göründü, silinen kayboldu (' + b.ms + ' ms)');
+      t.ok((a.sel || []).length === 1 && JSON.stringify(b.sel) === JSON.stringify(a.sel), 'seçim korundu');
+      t.ok(a.top > 0 && Math.abs(b.top - a.top) <= 2, 'kaydırma konumu korundu (' + a.top + ' → ' + b.top + ')');
+      const all = (b.toasts || []).join(' | ');
+      t.ok(/1 yeni font/.test(all), 'yeni font bildirildi (' + all + ')');
+      t.ok(/1 font kaldırıldı/.test(all), 'kaldırılan font bildirildi');
+      const cache = JSON.parse(fs.readFileSync(path.join(ctx.userData, 'scan-cache.json'), 'utf8'));
+      const bDir = path.join(ctx.dir, 'B');
+      t.ok(fs.readdirSync(bDir).every(n => Object.hasOwn(cache, path.join(bDir, n))), 'öteki klasörün tarama önbelleği silinmedi');
+    }
+  },
+  {
+    name: 'canlı izleme: klasör taşınınca içindeki fontlar gelir',
+    timeout: 60,
+    prepare(ctx) {
+      const a = path.join(ctx.dir, 'A'), pack = path.join(ctx.dir, 'pack');
+      uniqueFonts(a, 1, 'Wa');
+      uniqueFonts(pack, 2, 'Wp');
+      ctx.writeLibrary({ folders: [{ id: 'fa', path: a }] });
+      return { a, pack };
+    },
+    steps: [
+      { js: async (v, h) => { await h.booted(); return true; } },
+      {
+        fs: v => [{ op: 'rename', from: v.pack, to: path.join(v.a, 'pack') }],
+        js: async (v, h) => {
+          const st = await import('./state.js');
+          const has = n => st.S.families.some(f => f.family === n);
+          return { ok: !!await h.until(() => has('Wp001') && has('Wp002'), 10000), fams: st.S.families.length };
+        }
+      }
+    ],
+    check(r, t) {
+      t.step(r, 0, 'açılış');
+      const o = t.step(r, 1, 'taşıma');
+      t.ok(o.ok, 'taşınan klasördeki iki font göründü');
+      t.equal(o.fams, 3, 'toplam 3 aile');
+    }
+  },
+  {
+    name: 'canlı izleme: toplu kopyada az tarama',
+    timeout: 90,
+    prepare(ctx) {
+      const a = path.join(ctx.dir, 'A'), src = path.join(ctx.dir, 'src');
+      uniqueFonts(a, 1, 'Wa');
+      uniqueFonts(src, 50, 'Wc');
+      ctx.writeLibrary({ folders: [{ id: 'fa', path: a }] });
+      return { a, src };
+    },
+    steps: [
+      { js: async (v, h) => { await h.booted(); return true; } },
+      {
+        // Ortam değişkeni sınırı için dosya listesi adımda üretilir.
+        fs: v => fs.readdirSync(v.src).map(n => ({ op: 'copy', from: path.join(v.src, n), to: path.join(v.a, n) })),
+        js: async (v, h) => {
+          const st = await import('./state.js');
+          await h.until(() => st.S.families.length === 51, 20000);
+          await h.sleep(2500); // geç gelen olaylar da taransın
+          return st.S.families.length;
+        }
+      }
+    ],
+    check(r, t, ctx) {
+      t.equal(t.step(r, 1, 'kopya'), 51, '50 yeni aile göründü');
+      const n = ctx.log.filter(l => l.includes('[test] rescan')).length;
+      t.ok(n >= 1 && n <= 3, '50 dosya için ' + n + ' tarama');
+    }
+  },
+  {
+    name: 'canlı izleme: izlenen klasör silinince uygulama çalışır, etkin liste korunur',
+    timeout: 60,
+    prepare(ctx) {
+      const a = path.join(ctx.dir, 'A'), b = path.join(ctx.dir, 'B');
+      uniqueFonts(a, 1, 'Wa');
+      uniqueFonts(b, 3, 'Wd');
+      ctx.writeLibrary({ folders: [{ id: 'fa', path: a }, { id: 'fb', path: b }] });
+      return { b };
+    },
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          const id = (await window.api.init()).fonts.find(f => f.folderId === 'fb').id;
+          const r = await window.api.activate([id], true);
+          return { id, active: r.active };
+        }
+      },
+      {
+        fs: v => [{ op: 'remove', from: v.b }],
+        js: async (v, h) => {
+          const st = await import('./state.js');
+          const gone = await h.until(() => st.S.families.length === 1, 10000);
+          return { alive: true, gone: !!gone };
+        }
+      },
+      { wait: 500, js: () => true }
+    ],
+    check(r, t, ctx) {
+      const a = t.step(r, 0, 'etkinleştirme');
+      t.ok((a.active || []).includes(a.id), 'B\'deki font etkinleştirildi');
+      const b = t.step(r, 1, 'silme');
+      t.ok(b.alive, 'uygulama yanıt veriyor');
+      t.ok(b.gone, 'silinen klasörün fontları listeden kalktı');
+      t.ok(readLib(ctx).active.includes(a.id), 'etkin listesi korundu');
+      t.ok(!ctx.log.some(l => l.includes('[test] fs-error')), 'dosya işlemi yapıldı');
+    }
   }
 ];
