@@ -10,8 +10,16 @@ buraya bir bölüm ekleyin, `package.json` içindeki sürümü güncelleyin, son
 ### Düzeltmeler
 - Güncelleme indirilirken hata günlüğüne (`error.log`) yazılan gereksiz "disableWebInstaller" uyarısı kaldırıldı.
 
+### Proje
+- README'ye ekran görüntüleri eklendi.
+- Hata bildirimi ve öneri formları, katkı rehberi (`CONTRIBUTING.md`) ve güvenlik politikası (`SECURITY.md`) eklendi.
+
+Bu sürüm 1.1.0 veya 1.1.1 kurulu olanlara uygulama içinden gelir.
+
 ### English
 - Removed a needless "disableWebInstaller" warning that was written to the error log on every update download.
+- Added screenshots to the README, issue forms, a contributing guide and a security policy.
+- Installed 1.1.0 and 1.1.1 users get this update from inside the app.
 
 ## [1.1.1] – Güncelleme iyileştirmeleri
 

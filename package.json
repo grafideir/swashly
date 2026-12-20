@@ -1,7 +1,7 @@
 {
   "name": "grafideir-font-library",
   "productName": "GrafideirFontLibrary",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Open-source font manager for Windows: activate fonts without installing, Google Fonts, collections, glyphs.",
   "main": "main.js",
   "scripts": {
