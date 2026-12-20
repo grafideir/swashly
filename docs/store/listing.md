@@ -11,6 +11,8 @@ Partner Center → Swashly → gönderim → **Store listings** alanlarına yap�
 5. **Store listings**: her iki dilde **What's new in this version** alanına CHANGELOG'daki notun kısa hâlini yazın, **Save**.
 6. **Submit for certification**. İnceleme birkaç saat ile 3 iş günü sürer; sonuç e-postayla gelir.
 
+Paketteki yayıncı görünen adı (`package.json` → `build.appx.publisherDisplayName`, şu an "Kadir Kartakgül") Partner Center → Hesap ayarları → Yasal → Geliştirici bölümündeki **yayıncı görünen adıyla** birebir aynı olmalıdır; tutmazsa paket reddedilir. Biri değişirse öbürü de değiştirilir.
+
 Store her gönderimde paket sürümünün bir öncekinden büyük olmasını ister; `package.json` sürümü zaten her sürümde artar (1.1.2 → paket 1.1.2.0).
 
 Not: Paket runFullTrust kullandığı için Properties'te gizlilik politikası adresi zorunludur. Partner Center adres kutusunu yalnızca "Yes, my product uses personal information" seçilince gösterir; uygulama veri toplamasa da bu seçenekle adres girilir. Politika metni ([PRIVACY.md](../../PRIVACY.md)) veri toplanmadığını açıkça söyler.
