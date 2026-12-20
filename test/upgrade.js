@@ -75,6 +75,9 @@ async function download(dest) {
   const desktop = ps(`[Environment]::GetFolderPath('Desktop')`);
   const startMenu = ps(`[Environment]::GetFolderPath('Programs')`);
   console.log(`Yükseltme testi: ${OLD.name} ${OLD.version} → ${path.basename(setup)}\n`);
+  // CI tek kullanımlık bir makinedir: önceki kurulum testinin bilerek bıraktığı kullanıcı
+  // verisi (kaldırma kitaplığı silmez) burada temizlenir. Yerelde hiçbir şeye dokunulmaz.
+  if (process.env.CI && !entries().length) for (const d of [oldData, newData]) fs.rmSync(d, { recursive: true, force: true });
   if (entries().length || fs.existsSync(oldData) || fs.existsSync(newData)) {
     console.error('Uygulama (eski ya da yeni adıyla) bu bilgisayarda kurulu ya da veri klasörü var; test mevcut kurulumu bozmamak için durdu.');
     process.exit(1);
