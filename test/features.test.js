@@ -464,5 +464,71 @@ module.exports = [
       t.equal(b.h, 99, 'sıfırlamadan sonra satır yüksekliği eski hâline döndü');
       t.equal(readLib(ctx).settings.lineHeight, 1.25, 'sıfırlama kaydedildi');
     }
+  },
+  {
+    name: 'tema: yeni kurulumda Sistem, Windows moduna uyar',
+    noLibrary: true,
+    timeout: 60,
+    prepare(ctx) { ctx.config = { themeSource: 'dark', reportWindow: true }; },
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          return { theme: (await window.api.init()).state.settings.theme, cls: [...document.body.classList] };
+        }
+      },
+      { themeSource: 'light', wait: 600, js: () => [...document.body.classList] },
+      {
+        js: async (v, h) => {
+          document.querySelector('.rail-btn[data-page="settings"]').click();
+          (await h.until(() => document.querySelector('[data-theme="nord"]'), 5000)).click();
+          await h.sleep(200);
+          const nord = [...document.body.classList];
+          const sys = await h.until(() => document.querySelector('[data-theme="system"]'), 5000);
+          if (!sys) return { nord, noCard: true };
+          sys.click();
+          await h.sleep(600);
+          return {
+            nord, cls: [...document.body.classList],
+            on: !!document.querySelector('[data-theme="system"].on'),
+            theme: (await window.api.init()).state.settings.theme
+          };
+        }
+      }
+    ],
+    check(r, t, ctx) {
+      const a = t.step(r, 0, 'açılış');
+      t.equal(a.theme, 'system', 'yeni kurulumda tema Sistem');
+      t.ok((a.cls || []).includes('theme-dark'), 'Windows koyu modda koyu tema');
+      const b = t.step(r, 1, 'Windows açık moda geçti') || [];
+      t.ok(b.includes('theme-light') && !b.includes('theme-dark'), 'tema canlı değişti');
+      t.equal(b.filter(c => c.startsWith('theme-')).length, 1, 'body\'de tek tema sınıfı var');
+      const c = t.step(r, 2, 'Ayarlar');
+      t.ok((c.nord || []).includes('theme-nord'), 'başka tema seçilebiliyor');
+      t.equal(c.theme, 'system', 'Sistem kartı ayarı Sistem yaptı');
+      t.ok((c.cls || []).includes('theme-light') && !(c.cls || []).includes('theme-nord'), 'Sistem kartı Windows moduna döndü');
+      t.ok(c.on, 'Sistem kartı seçili görünüyor');
+      t.ok(/\[test\] window .*"bg":"#141414"/.test(ctx.log.join('\n')), 'koyu modda pencere arka planı koyu');
+    }
+  },
+  {
+    name: 'tema: eski kitaplıkta kayıtlı tema korunur',
+    timeout: 60,
+    prepare(ctx) {
+      ctx.config = { themeSource: 'light' };
+      ctx.writeLibrary({ settings: { theme: undefined, lastVersion: '1.3.0' } });
+    },
+    steps: [{
+      js: async (v, h) => {
+        await h.booted();
+        return { theme: (await window.api.init()).state.settings.theme, cls: [...document.body.classList] };
+      }
+    }, { wait: 700, js: () => true }],
+    check(r, t, ctx) {
+      const o = t.step(r, 0, 'açılış');
+      t.equal(o.theme, 'dark', 'eski kullanıcının teması Grafit kaldı');
+      t.ok((o.cls || []).includes('theme-dark'), 'Windows açık modda olsa da koyu tema');
+      t.equal(readLib(ctx).settings.theme, 'dark', 'tema kaydedildi');
+    }
   }
 ];

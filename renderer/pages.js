@@ -5,6 +5,7 @@ import { S, api, setActive, toggleStyles, stateOf, toggleFavorite, newCollection
 import { ensureFace, requestFace } from './fontload.js';
 import { updateStatusText } from './update.js';
 import { t, LOCALE } from './i18n.js';
+import { applyTheme } from './theme.js';
 import { OT_GROUPS, OT_DEFAULT_ON, visibleFeatures, featureName, featureGroup, featureSample, featureSettingsCss, featureState } from './opentype.js';
 
 let ctx = null;
@@ -768,7 +769,8 @@ function renderAuto() {
 // =====================================================================
 // Ayarlar
 // =====================================================================
-const THEMES = [['dark', 'Grafit', ['#0c0d10', '#14161a', '#ff6b3d']], ['light', 'Açık', ['#eef0f3', '#ffffff', '#e5532a']], ['midnight', 'Gece mavisi', ['#0b0f1a', '#111727', '#5b8cff']],
+// Sistem: Windows'un açık/koyu moduna uyar; kartı yarısı Grafit, yarısı Açık.
+const THEMES = [['system', 'Sistem', ['#0c0d10', '#14161a', '#ffffff', '#eef0f3']], ['dark', 'Grafit', ['#0c0d10', '#14161a', '#ff6b3d']], ['light', 'Açık', ['#eef0f3', '#ffffff', '#e5532a']], ['midnight', 'Gece mavisi', ['#0b0f1a', '#111727', '#5b8cff']],
   ['nord', 'Nord', ['#262b35', '#2e3440', '#88c0d0']], ['rose', 'Gül', ['#1b1316', '#221a1d', '#ec6f91']], ['forest', 'Orman', ['#101612', '#151d18', '#7ccf8a']], ['paper', 'Kâğıt', ['#e9e3d6', '#f6f1e6', '#c0602f']]];
 
 function renderSettings() {
@@ -804,7 +806,7 @@ function renderSettings() {
   </div></div>`;
   page.onclick = async e => {
     const th = e.target.closest('[data-theme]');
-    if (th) { st.theme = th.dataset.theme; saveSettings(); document.body.className = document.body.className.replace(/\btheme-\S+/g, '').trim() + ' theme-' + st.theme; renderSettings(); return; }
+    if (th) { st.theme = th.dataset.theme; saveSettings(); applyTheme(st.theme); renderSettings(); return; }
     const rm = e.target.closest('[data-rmfolder]');
     if (rm) { if (await confirmDialog(t('Klasörü kaldır'), t('Klasör kitaplıktan kaldırılsın mı? Dosyalar diskte kalır.'), t('Kaldır'))) ctx.reload(await api.removeFolder(rm.dataset.rmfolder)); return; }
     const id = e.target.closest('button')?.id;

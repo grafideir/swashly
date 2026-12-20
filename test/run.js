@@ -53,13 +53,21 @@ function writeLibrary(ctx, lib) {
   fs.mkdirSync(ctx.userData, { recursive: true });
   // Google Fonts testlerde varsayılan olarak kapalı: ağ gerektirmesin.
   // lastVersion: testler "sürüme güncellendi" bildirimini görmesin (o, kendi testinde denenir).
-  const data = { providers: { google: false }, ...lib, settings: { autoActivate: false, lastVersion: require('../package.json').version, ...(lib.settings || {}) } };
+  // theme: eski testler koyu temayı bekler; Sistem teması kendi testinde denenir.
+  const data = { providers: { google: false }, ...lib, settings: { autoActivate: false, theme: 'dark', lastVersion: require('../package.json').version, ...(lib.settings || {}) } };
   fs.writeFileSync(path.join(ctx.userData, 'library.json'), JSON.stringify(data));
 }
 
 function runApp(test, ctx, vars) {
   return new Promise(resolve => {
-    const steps = test.steps.map(s => ({ wait: s.wait || 0, js: s.js ? stepSource(s, vars) : undefined }));
+    // js dışındaki alanlar (wait, shot, themeSource, fs…) main'e olduğu gibi gider; işlevse vars ile hesaplanır.
+    const steps = test.steps.map(s => {
+      const { js, ...rest } = s;
+      const out = { wait: 0 };
+      for (const [k, v] of Object.entries(rest)) out[k] = typeof v === 'function' ? v(vars) : v;
+      if (js) out.js = stepSource(s, vars);
+      return out;
+    });
     // Varsayılanlar: Türkçe Windows (CI makinesi İngilizce olsa da) ve tepsi simgesi yok.
     // Dil ve tepsi testleri bunları ctx.config ile değiştirir.
     const env = { ...process.env, GFL_TEST: JSON.stringify({ locale: 'tr-TR', noTray: true, ...(ctx.config || {}), userData: ctx.userData, steps }) };

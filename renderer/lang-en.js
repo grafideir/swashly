@@ -469,5 +469,6 @@ export const EN = {
   'Konum (üst/alt simge, kesir)': 'Position (superscript, subscript, fractions)',
   'Şelale': 'Waterfall',
   'Önizleme metni': 'Preview text',
-  'Satır aralığı': 'Line height'
+  'Satır aralığı': 'Line height',
+  'Sistem': 'System'
 };

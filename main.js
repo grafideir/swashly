@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, Tray, nativeImage, session, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, Tray, nativeImage, session, clipboard, nativeTheme } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL, fileURLToPath } = require('url');
@@ -58,7 +58,7 @@ const DEFAULTS = {
   tags: {},             // { family-key: [tag] }
   providers: { google: true },
   settings: {
-    theme: 'dark', previewText: 'The quick brown fox jumps over the lazy dog.', size: 42,
+    theme: 'system', previewText: 'The quick brown fox jumps over the lazy dog.', size: 42,
     view: 'list', align: 'left', invert: false, color: '', bg: '', sort: 'az',
     sidebar: true, syncFolder: '', watchFolder: '', autoActivate: true, checkUpdates: true, lastVersion: '', sectionsClosed: {},
     lang: 'auto', tray: true, trayHintShown: false, lineHeight: 1.25, deactivateOnQuit: false
@@ -231,6 +231,11 @@ let updatedNotice = null;
   // güncellemeden sonra dil kendiliğinden değişmesin.
   if (store.existed && (!last || newer('1.3.0', last)) && store.get('settings').lang === 'auto') {
     store.set('settings', { ...store.get('settings'), lang: 'tr' });
+  }
+  // 1.4.0'dan önceki kitaplıklarda tema seçimi yoksa Grafit'ti: varsayılanın Sistem olması
+  // eski kullanıcının görünümünü değiştirmesin.
+  if (store.existed && (!last || newer('1.4.0', last)) && store.get('settings').theme === 'system') {
+    store.set('settings', { ...store.get('settings'), theme: 'dark' });
   }
   if (last !== current) {
     if (store.existed && (!last || newer(current, last))) updatedNotice = { s: 'Swashly {from}{to} sürümüne güncellendi', v: { from: last ? last + ' → ' : '', to: current } };
@@ -834,10 +839,18 @@ function fontUrl(file) {
   return 'fontfile://local/?p=' + encodeURIComponent(file);
 }
 
+// Pencerenin ilk boyanan rengi temaya uysun: açık temada açılışta koyu bir kare görünmesin.
+function windowBackground(theme) {
+  if (theme === 'light') return '#eef0f3';
+  if (theme === 'paper') return '#e9e3d6';
+  if (theme === 'system') return nativeTheme.shouldUseDarkColors ? '#141414' : '#eef0f3';
+  return '#141414';
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1400, height: 900, minWidth: 900, minHeight: 560,
-    frame: false, backgroundColor: '#141414', show: false,
+    frame: false, backgroundColor: windowBackground(store.get('settings').theme), show: false,
     icon: path.join(__dirname, 'renderer', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -876,6 +889,7 @@ async function runTest() {
   const steps = TEST.steps || [];
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
+    if (step.themeSource) nativeTheme.themeSource = step.themeSource;
     if (step.wait) await wait(step.wait);
     if (step.js) {
       let out;
@@ -884,6 +898,10 @@ async function runTest() {
       console.log(`[step ${i}]`, JSON.stringify(out));
     }
     if (step.shot) { const img = await win.webContents.capturePage(); fs.writeFileSync(step.shot, img.toPNG()); console.log('[shot]', step.shot); }
+  }
+  if (TEST.reportWindow) {
+    const bg = win.getBackgroundColor().toLowerCase().replace(/^#ff([0-9a-f]{6})$/, '#$1');
+    console.log('[test] window', JSON.stringify({ visible: win.isVisible(), minimized: win.isMinimized(), tray: !!tray, bg }));
   }
   if (!TEST.keepOpen) app.quit();
 }
@@ -902,6 +920,7 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(resolved).toString());
   });
   registerIpc();
+  if (TEST && TEST.themeSource) nativeTheme.themeSource = TEST.themeSource;
   createWindow();
   updateTray();
 });

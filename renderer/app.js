@@ -7,6 +7,7 @@ import { requestFace, setWanted, onFaceState } from './fontload.js';
 import * as pages from './pages.js';
 import { initUpdates } from './update.js';
 import { t, translateDom, LOCALE } from './i18n.js';
+import { applyTheme, watchSystemTheme } from './theme.js';
 
 const DEFAULT_TEXT = 'The quick brown fox jumps over the lazy dog.';
 const PRESETS = [
@@ -41,6 +42,7 @@ async function boot() {
   loadSnapshot(snap);
   if (earlySync) { applyActiveSync(earlySync); earlySync = null; }
   applySettings();
+  watchSystemTheme(() => S.st.settings.theme);
   renderSidebar();
   layoutList(true);
   $('#loading').hidden = true;
@@ -68,8 +70,9 @@ onChange(what => {
 // ---------- Ayarlar ----------
 function applySettings() {
   const st = S.st.settings;
-  document.body.className = document.body.className.replace(/\btheme-\S+/g, '').replace(/\balign-\S+/g, '').trim();
-  document.body.classList.add('theme-' + (st.theme || 'dark'), 'align-' + (st.align || 'left'));
+  document.body.className = document.body.className.replace(/\balign-\S+/g, '').trim();
+  document.body.classList.add('align-' + (st.align || 'left'));
+  applyTheme(st.theme);
   document.body.classList.toggle('no-sidebar', st.sidebar === false);
   document.body.style.setProperty('--lh', String(st.lineHeight || 1.25));
   $('#sizeSlider').value = st.size;
