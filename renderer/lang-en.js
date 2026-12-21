@@ -486,5 +486,7 @@ export const EN = {
   'Senkron klasöründe kullanılamaz': 'Not available in the sync folder',
   'Bu klasöre sonradan gelen fontlar kendiliğinden etkinleşir': 'Fonts added to this folder later are activated automatically',
   'Yeni fontlar otomatik etkinleşir': 'New fonts are activated automatically',
-  '{n} yeni font etkinleştirildi': v => pl(v.n, '1 new font activated', '{n} new fonts activated')
+  '{n} yeni font etkinleştirildi': v => pl(v.n, '1 new font activated', '{n} new fonts activated'),
+  '• Ayrıntı sayfasında bir stile çift tıklayınca o stilin Şelale görünümü açılır.': '• On the details page, double-click a style to open its waterfall.',
+  '• Bir klasöre sağ tıklayıp “Yeni fontları otomatik etkinleştir”i açarsanız o klasöre sonradan gelen fontlar kendiliğinden etkinleşir.': '• Right-click a folder and turn on “Activate new fonts automatically” to activate fonts added to it later.'
 };

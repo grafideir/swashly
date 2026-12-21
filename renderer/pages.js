@@ -879,7 +879,8 @@ export function showHelp() {
     ['Tümünü seç', 'Ctrl+A'], ['Çoklu seçim', 'Ctrl+tık / Shift+tık'], ['Boyutu büyüt / küçült', '+ / −'], ['Kapat / geri', 'Esc']];
   const tips = ['• Fontun sağındaki anahtar: etkinleştir / devre dışı bırak (kurulum yapmadan).', '• Fontları sürükleyip kenar çubuğundaki koleksiyonlara, favorilere veya etiketlere bırakabilirsiniz.',
     '• Birden çok aileyi seçip “Karşılaştır” ile aynı metinle yan yana görebilirsiniz.', '• Koleksiyon adına çift tıklayarak yeniden adlandırın; sağ tık ile dışa aktarma, CSS ve yazdırma seçenekleri.',
-    '• Klasörleri veya font dosyalarını pencereye sürükleyerek kitaplığa ekleyin.'];
+    '• Klasörleri veya font dosyalarını pencereye sürükleyerek kitaplığa ekleyin.', '• Ayrıntı sayfasında bir stile çift tıklayınca o stilin Şelale görünümü açılır.',
+    '• Bir klasöre sağ tıklayıp “Yeni fontları otomatik etkinleştir”i açarsanız o klasöre sonradan gelen fontlar kendiliğinden etkinleşir.'];
   openModal(`<h2>${t('Kısayollar ve ipuçları')}</h2><table>${k.map(([a, b]) => `<tr><td>${esc(t(a))}</td><td>${t(b).split(' / ').map(x => `<kbd>${esc(x)}</kbd>`).join(' / ')}</td></tr>`).join('')}</table>
     <p class="lead" style="margin-top:16px">${tips.map(x => esc(t(x))).join('<br>')}</p>
     <div class="foot"><button class="btn primary" id="helpOk">${t('Tamam')}</button></div>`, m => { $('#helpOk', m).onclick = closeModal; });

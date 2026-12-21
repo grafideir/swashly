@@ -33,7 +33,9 @@ Ayarlar ve kitaplık bilgisi `%APPDATA%\Swashly` klasöründe tutulur (uygulaman
 - **Kurulumsuz aktivasyon** — `AddFontResourceEx` ile oturum boyunca tüm programlara açılır. Bilgisayar yeniden başlatıldığında fontlar, uygulama açılınca tekrar etkinleşir.
 - **Kitaplık** — Tümü, Son kullanılanlar, Favoriler, Aktif, Pasif; koleksiyonlar, klasörler, etiketler; sürükle-bırak.
 - **Google Fonts** — ~1960 aile / ~8000 stil; etkinleştirilen fontlar indirilip önbelleğe alınır.
-- **Önizleme** — liste / ızgara, 8–200 px, hizalama, metin ve arka plan rengi, ters renk, hazır metinler (Türkçe pangram dahil).
+- **Önizleme** — liste / ızgara, 8–200 px, satır aralığı, hizalama, metin ve arka plan rengi, ters renk, hazır metinler (Türkçe pangram dahil).
+- **Şelale** — aynı metni 120 px'ten 10 px'e kadar 13 boyutta alt alta gösterir; stile çift tıklayınca açılır.
+- **OpenType özellikleri** — fontun desteklediği bağlamalar, rakam biçimleri, küçük büyük harfler, stil setleri; açıp kapatınca önizleme değişir, `font-feature-settings` olarak kopyalanır.
 - **SuperSearch** — kategori, kalınlık, genişlik, değişken / italik / eşaralıklı, kaynak, alfabe desteği, tasarımcı.
 - **Karşılaştırma** — 2–8 aileyi aynı metin ve boyutla alt alta ya da renkli katmanlar halinde üst üste gösterir; her satırda stil seçilebilir.
 - **Değişken fontlar** — yerel değişken fontlarda kalınlık, genişlik, eğim gibi eksenler için kaydırıcılar; ayarlanan değerler CSS olarak kopyalanır.
@@ -42,8 +44,9 @@ Ayarlar ve kitaplık bilgisi `%APPDATA%\Swashly` klasöründe tutulur (uygulaman
 - **CSS dışa aktarma**, **koleksiyon dışa aktarma**, **yazdırma / PDF örnek sayfası**.
 - **Koleksiyon senkronizasyonu** — OneDrive / Google Drive / Dropbox klasörü üzerinden bilgisayarlar arasında.
 - **Otomatik aktivasyon** — PSD, AI, PDF, SVG, IDML, HTML, CSS… belgelerindeki fontları bulup etkinleştirir; izleme klasörü.
-- **Renk temaları** — Koyu, Açık, Gece mavisi, Nord, Gül, Orman, Kâğıt.
-- **Sistem tepsisi** — pencere kapatılınca saatin yanındaki simgede çalışmaya devam eder (ayarlardan kapatılabilir); izleme klasörü işlemeyi sürdürür.
+- **Canlı klasörler** — kitaplık klasörlerine eklenen ya da silinen fontlar yeniden taramadan listeye yansır. İsteğe bağlı **otomatik etkinleştirme klasörü**: sonradan gelen fontlar kendiliğinden etkinleşir (senkron klasöründe kapalı).
+- **Renk temaları** — Sistem (Windows açık / koyu moduna uyar), Koyu, Açık, Gece mavisi, Nord, Gül, Orman, Kâğıt.
+- **Sistem tepsisi ve başlangıç** — pencere kapatılınca saatin yanındaki simgede çalışmaya devam eder (ayarlardan kapatılabilir); izleme klasörü işlemeyi sürdürür. İsteğe bağlı: Windows açılınca tepside başlar; çıkınca etkin fontları Windows'tan kaldırır.
 - **Türkçe ve İngilizce arayüz** — Windows diline göre kendiliğinden seçilir, Ayarlar'dan değiştirilebilir. *English UI: picked from the Windows language, changeable in Settings.*
 
 ## Notlar / Notes

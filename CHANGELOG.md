@@ -5,6 +5,30 @@ oluşturulur; dosya boyutu ve SHA-256 değeri derleme sırasında eklenir. Yeni 
 buraya bir bölüm ekleyin, `package.json` içindeki sürümü güncelleyin, sonra etiketi gönderin
 (ayrıntılar README'nin "Sürüm yayınlama" bölümünde).
 
+## [1.4.0] – OpenType, Şelale, canlı klasörler, başlangıç
+
+### Yenilikler
+- **OpenType sekmesi.** Ayrıntı sayfasında fontun desteklediği OpenType özellikleri (bağlamalar, eski stil rakamlar, küçük büyük harfler, kesirler, stil setleri…) kart olarak listelenir. Her kartta özelliğin ne yaptığını gösteren kısa bir örnek vardır; anahtarı açıp kapatınca önizleme anında değişir. Seçimler `font-feature-settings` olarak CSS'e kopyalanabilir.
+- **Şelale.** Ayrıntı sayfasındaki yeni **Şelale** sekmesi aynı metni 120 px'ten 10 px'e kadar 13 boyutta alt alta gösterir; fontun küçük ve büyük boyutlarda nasıl durduğu tek bakışta görünür. Stiller listesinde bir stile çift tıklayınca o stilin Şelale'si açılır.
+- **Satır aralığı.** Önizleme renkleri menüsünde (palet düğmesi) yeni bir **Satır aralığı** kaydırıcısı var (0,8–2). Liste, ızgara, karşılaştırma ve Şelale buna göre çizilir.
+- **Sistem teması.** Tema listesinin başında yeni **Sistem** seçeneği var: Swashly, Windows'un açık / koyu moduna uyar ve Windows'ta mod değişince kendiliğinden geçer. Yeni kurulumlarda varsayılan budur; daha önce Swashly kullananlarda seçili tema değişmez.
+- **Windows açılınca başlat.** Ayarlar › Başlangıç ve tepsi › **Açılışta başlat**. Swashly oturum açılınca tepside sessizce başlar; etkin fontlar ve izleme klasörü hazır olur. Tepsi kapalıysa pencere simge durumunda açılır. Uygulama kaldırılınca bu kayıt da silinir. Microsoft Store sürümünde bu ayar henüz yok.
+- **Çıkınca fontları kapat.** İsteğe bağlı (Ayarlar › Başlangıç ve tepsi). Açıksa, Swashly tamamen kapanınca bu oturumda etkinleştirilen fontlar Windows'tan kaldırılır; etkin listeniz korunur ve bir sonraki açılışta fontlar yeniden yüklenir. Windows kapanırken ve güncelleme kurulurken uygulanmaz.
+- **Canlı klasörler.** Kitaplıktaki bir klasöre font eklediğinizde, sildiğinizde ya da içine bir klasör taşıdığınızda liste birkaç saniye içinde kendiliğinden güncellenir; **Yeniden tara**'ya gerek kalmaz. Seçiminiz ve kaydırma konumunuz korunur, kısa bir bildirim neyin değiştiğini söyler. Klasörden silinip geri gelen etkin bir font yeniden etkinleştirilir.
+- **Otomatik etkinleştirme klasörü.** Bir klasörün sağ tık menüsünden (ya da Ayarlar › Font klasörleri'nden) **Yeni fontları otomatik etkinleştir**'i açın: o andan sonra klasöre gelen fontlar kendiliğinden etkinleşir, önceden duranlar etkinleşmez. Swashly kapalıyken gelen fontlar bir sonraki açılışta etkinleşir. Kenar çubuğunda bu klasörlerin yanında küçük bir işaret görünür. Güvenlik için senkron klasöründe ve onun içindeki klasörlerde kullanılamaz.
+
+Bu sürüm 1.1.x, 1.2.0 ve 1.3.0 kurulu olanlara uygulama içinden gelir.
+
+### English
+- **OpenType tab.** The details page lists the OpenType features a font supports (ligatures, old-style figures, small caps, fractions, stylistic sets…) as cards, each with a short sample. Toggle a card and the preview changes at once; copy the result as `font-feature-settings` CSS.
+- **Waterfall.** A new **Waterfall** tab shows the same text in 13 sizes from 120 px down to 10 px. Double-click a style in the Styles list to open its waterfall.
+- **Line height.** The preview colors menu (palette button) has a new **Line height** slider (0.8–2), used by the list, grid, compare and waterfall views.
+- **System theme.** A new **System** theme follows the Windows light / dark mode and switches when Windows does. It is the default for new installs; existing users keep their theme.
+- **Start with Windows.** Settings › Startup and tray › **Start at sign-in**. Swashly starts quietly in the tray, so active fonts and the watch folder are ready. Without the tray icon the window opens minimized. Uninstalling removes the entry. Not available in the Microsoft Store version yet.
+- **Turn fonts off on exit.** Optional (Settings › Startup and tray). When on, fonts activated in this session are removed from Windows when Swashly quits; your active list is kept and loaded again next time. Skipped when Windows shuts down and while an update installs.
+- **Live folders.** When you add or delete fonts in a library folder, or move a folder into it, the list updates by itself within a few seconds, with no rescan. Your selection and scroll position stay, and a short notice says what changed. An active font that comes back to the folder is activated again.
+- **Auto-activate folder.** Turn on **Activate new fonts automatically** in a folder's right-click menu (or in Settings › Font folders): fonts added to the folder from then on are activated automatically, fonts already there are not. Fonts added while Swashly was closed are activated at the next start. A small mark appears next to such folders in the sidebar. For safety it is not available in the sync folder or folders inside it.
+
 ## [1.3.0] – İngilizce arayüz, karşılaştırma, değişken fontlar, sistem tepsisi
 
 ### Yenilikler
