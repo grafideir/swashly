@@ -72,7 +72,7 @@ body.no-sidebar .sidebar { display: none; }
 .side-item.active .si-ico { color: var(--accent); }
 .side-item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-item .count { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; background: var(--raised); border-radius: 9px; padding: 1px 7px; min-width: 22px; text-align: center; }
-.side-item.drop { box-shadow: inset 0 0 0 1px var(--accent); }
+.side-item.drop, .side-section > h3.drop { box-shadow: inset 0 0 0 1px var(--accent); }
 
 /* Aktivasyon anahtarı */
 .dot { width: 30px; height: 17px; border-radius: 9px; background: var(--sel); border: 1px solid var(--focus); flex: none; cursor: pointer; position: relative; transition: background .15s, border-color .15s; }

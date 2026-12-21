@@ -2,7 +2,8 @@ import { icons, hydrateIcons, setIcon } from './icons.js';
 import { $, $$, esc, toast, progress, openMenu, menuAt, closeMenu, openPopover, closePopover, prompt, confirmDialog, debounce, closeModal } from './ui.js';
 import { S, api, loadSnapshot, replaceFonts, setFolderAuto, onChange, emit, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection,
   removeFromCollection, renameCollection, deleteCollection, tagsOf, allTags, renameTag, visibleFamilies, countFor, saveSettings,
-  defaultSuper, superActive, save, syncSets, folderTree, treeNode, isOpenKey, setOpenKey } from './state.js';
+  defaultSuper, superActive, save, syncSets, folderTree, treeNode, isOpenKey, setOpenKey,
+  MAX_DEPTH, collectionTree, collectionChoices, collectionUnions, colDepth, moveTargets, moveCollection, canMoveCollection, inSubcollections } from './state.js';
 import { requestFace, setWanted, onFaceState } from './fontload.js';
 import * as pages from './pages.js';
 import { initUpdates } from './update.js';
@@ -174,6 +175,22 @@ function folderItems() {
   return out.join('');
 }
 
+// Koleksiyonlar: ağaç sırasıyla; sayı ve anahtar alt koleksiyonlardaki fontları da kapsar.
+function collectionItems() {
+  const unions = collectionUnions();
+  const out = [];
+  const hidden = new Set(); // kapalı bir üstün altında kalanlar
+  for (const x of collectionTree()) {
+    const c = x.c;
+    if (x.parent && (hidden.has(x.parent) || !isOpenKey('c:' + x.parent))) { hidden.add(c.id); continue; }
+    const key = 'c:' + c.id;
+    const ids = [...unions.get(c.id)].filter(id => S.byId.has(id));
+    out.push(sideItem({ view: { type: 'collection', id: c.id }, name: c.name, count: ids.length, dot: stateOf(ids), icon: 'collection', title: x.depth > 1 ? x.path : '',
+      depth: x.depth - 1, tw: x.hasKids ? (isOpenKey(key) ? 'open' : 'closed') : 'none', twKey: key, attrs: ' draggable="true"' }));
+  }
+  return out.join('');
+}
+
 export function renderSidebar() {
   const closed = S.st.settings.sectionsClosed || {};
   $$('.side-section').forEach(sec => sec.classList.toggle('closed', !!closed[sec.dataset.section]));
@@ -187,10 +204,7 @@ export function renderSidebar() {
   if (S.glyphResult) lib.push({ view: { type: 'glyph' }, name: t('Glif “{c}” içerenler', { c: S.glyphResult.char }), count: countFor({ type: 'glyph' }), icon: 'glyph' });
   $('#libraryNav').innerHTML = lib.map(sideItem).join('');
 
-  $('#collectionsNav').innerHTML = S.st.collections.map(c => {
-    const ids = c.fonts.filter(id => S.byId.has(id));
-    return sideItem({ view: { type: 'collection', id: c.id }, name: c.name, count: ids.length, dot: stateOf(ids), icon: 'collection' });
-  }).join('');
+  $('#collectionsNav').innerHTML = collectionItems();
 
   const gCount = S.fonts.filter(f => f.source === 'google').length;
   const gOn = S.st.providers.google !== false;
@@ -283,6 +297,7 @@ function startRename(item, cid) {
   const input = document.createElement('input');
   input.className = 'rename';
   input.value = c.name;
+  item.draggable = false; // ad yazılırken fareyle metin seçilebilsin
   nameEl.replaceWith(input);
   input.focus(); input.select();
   const done = ok => { if (ok && input.value.trim()) renameCollection(cid, input.value.trim()); else renderSidebar(); };
@@ -304,14 +319,27 @@ $('#sidebar').addEventListener('contextmenu', e => {
   let items = [];
   if (view.type === 'collection') {
     const c = S.st.collections.find(x => x.id === view.id);
+    if (!c) return;
+    const full = colDepth(c.id) >= MAX_DEPTH;
+    const kids = S.st.collections.filter(x => x.parent === c.id).length;
+    const targets = moveTargets(c.id);
+    const top = canMoveCollection(c.id, null);
     items = [...common, { sep: true },
       { label: t('Yeniden adlandır'), action: () => startRename(item, view.id) },
+      { label: t('Alt koleksiyon ekle…'), icon: 'plusCircle', disabled: full, title: full ? t('En fazla 5 düzey') : '', action: async () => { const n = await prompt(t('Alt koleksiyon adı')); if (n) newCollection(n, [], c.id); } },
+      top || targets.length ? { label: t('Taşı'), submenu: [
+        top ? { label: t('Üst düzey'), action: () => moveCollection(c.id, null) } : null,
+        top && targets.length ? { sep: true } : null,
+        ...targets.map(x => ({ label: x.label, icon: 'collection', action: () => moveCollection(c.id, x.id) }))] } : null,
       { label: t('Font dosyalarını dışa aktar…'), icon: 'download', action: () => api.exportFonts(ids(), c.name).then(r => r && toast(t('{n} dosya dışa aktarıldı', { n: r.count }))) },
       { label: t('CSS olarak dışa aktar…'), icon: 'code', action: () => pages.exportCss(famsOf(), c.name) },
       { label: t('Yazdır / PDF'), icon: 'print', action: () => pages.printSpecimen(famsOf(), c.name) },
       { label: t('Karşılaştır'), icon: 'compare', action: () => pages.openCompare(famsOf()) },
       { sep: true },
-      { label: t('Koleksiyonu sil'), action: async () => { if (await confirmDialog(t('Koleksiyonu sil'), t('“{name}” silinsin mi? Fontlar silinmez.', { name: c.name }), t('Sil'))) deleteCollection(c.id); } }];
+      { label: t('Koleksiyonu sil'), action: async () => {
+        const text = kids ? t('“{name}” silinsin mi? Alt koleksiyonları ({n}) bir üst düzeye taşınır. Fontlar silinmez.', { name: c.name, n: kids }) : t('“{name}” silinsin mi? Fontlar silinmez.', { name: c.name });
+        if (await confirmDialog(t('Koleksiyonu sil'), text, t('Sil'))) deleteCollection(c.id);
+      } }];
   } else if (view.type === 'folder' && view.sub) {
     // Alt klasör: kitaplıktan kaldırma ve otomatik etkinleştirme yalnızca kök klasörde.
     const node = treeNode(view);
@@ -354,8 +382,34 @@ $('#newCollection').addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.target.value = ''; e.target.blur(); }
 });
 
-// Sürükle-bırak: listeden koleksiyonlara
+// Sürükle-bırak: koleksiyonu başka bir koleksiyonun altına ya da "Koleksiyonlar" başlığına (üst düzey).
+// Sürüklenen koleksiyon değişkende tutulur: gerçek sürüklemede veri yalnızca bırakınca okunabilir.
+const COL_TYPE = 'text/x-swashly-collection';
+let dragCol = null;
+const clearDrop = () => $$('.drop').forEach(x => x.classList.remove('drop'));
+function colDropTarget(e) {
+  const head = e.target.closest?.('[data-section="collections"] > h3');
+  if (head) return { el: head, parent: null };
+  const item = e.target.closest?.('#collectionsNav .side-item');
+  return item ? { el: item, parent: JSON.parse(item.dataset.view).id } : null;
+}
+const draggingCol = e => dragCol && e.dataTransfer && e.dataTransfer.types.includes(COL_TYPE);
+$('#collectionsNav').addEventListener('dragstart', e => {
+  const item = e.target.closest?.('.side-item');
+  if (!item) return;
+  dragCol = JSON.parse(item.dataset.view).id;
+  e.dataTransfer.setData(COL_TYPE, dragCol);
+  e.dataTransfer.effectAllowed = 'move';
+});
+document.addEventListener('dragend', () => { dragCol = null; clearDrop(); });
 $('#sidebar').addEventListener('dragover', e => {
+  if (draggingCol(e)) {
+    const to = colDropTarget(e);
+    clearDrop();
+    if (to && canMoveCollection(dragCol, to.parent)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; to.el.classList.add('drop'); }
+    else e.dataTransfer.dropEffect = 'none';
+    return;
+  }
   const item = e.target.closest('.side-item');
   if (!item || !e.dataTransfer.types.includes('text/x-swashly-fonts')) return;
   const view = JSON.parse(item.dataset.view);
@@ -364,8 +418,17 @@ $('#sidebar').addEventListener('dragover', e => {
   $$('.side-item.drop').forEach(x => x.classList.remove('drop'));
   item.classList.add('drop');
 });
-$('#sidebar').addEventListener('dragleave', e => { e.target.closest?.('.side-item')?.classList.remove('drop'); });
+$('#sidebar').addEventListener('dragleave', e => { e.target.closest?.('.side-item, .side-section > h3')?.classList.remove('drop'); });
 $('#sidebar').addEventListener('drop', e => {
+  if (draggingCol(e)) {
+    e.preventDefault();
+    e.stopPropagation();
+    const to = colDropTarget(e), id = dragCol;
+    dragCol = null;
+    clearDrop();
+    if (to) moveCollection(id, to.parent);
+    return;
+  }
   const item = e.target.closest('.side-item');
   $$('.side-item.drop').forEach(x => x.classList.remove('drop'));
   if (!item) return;
@@ -730,15 +793,23 @@ function updateSelection() {
   renderBulk();
 }
 
+// Üst koleksiyon görünümünde alt koleksiyonların fontları da görünür: çıkarınca onlardan da çıkar, önce sorulur.
+async function removeFromView(cid, ids) {
+  const c = S.st.collections.find(x => x.id === cid);
+  if (!c) return;
+  if (inSubcollections(cid, ids) && !await confirmDialog(t('Koleksiyondan çıkar'), t('Seçilen fontlar “{name}” koleksiyonundan ve alt koleksiyonlarından çıkarılsın mı? Fontlar silinmez.', { name: c.name }), t('Çıkar'))) return;
+  removeFromCollection(cid, ids, true);
+}
+
 function collectMenu(fams, x, y) {
   const ids = fams.flatMap(f => f.styles.map(s => s.id));
   const inView = S.view.type === 'collection' ? S.view.id : null;
   openMenu([
     { header: t('Koleksiyona ekle') },
-    ...S.st.collections.map(c => ({ label: c.name, icon: 'collection', action: () => addToCollection(c.id, ids) })),
+    ...collectionChoices().map(c => ({ label: c.label, icon: 'collection', action: () => addToCollection(c.id, ids) })),
     { sep: true },
     { label: t('Yeni koleksiyon…'), icon: 'plusCircle', action: async () => { const n = await prompt(t('Yeni koleksiyon adı')); if (n) { newCollection(n, ids); toast(t('“{name}” oluşturuldu', { name: n })); } } },
-    inView ? { label: t('Bu koleksiyondan çıkar'), icon: 'x', action: () => removeFromCollection(inView, ids) } : null
+    inView ? { label: t('Bu koleksiyondan çıkar'), icon: 'x', action: () => removeFromView(inView, ids) } : null
   ], x, y);
 }
 
@@ -756,11 +827,11 @@ export function itemMenu(key, x, y) {
     { label: allOn ? t('Devre dışı bırak') : t('Etkinleştir'), icon: allOn ? 'x' : 'check', action: () => setActive(ids, !allOn) },
     { label: fav ? t('Favorilerden çıkar') : t('Favorilere ekle'), icon: fav ? 'starFill' : 'star', action: () => toggleFavorite(styles) },
     { label: t('Koleksiyona ekle'), icon: 'collection', submenu: [
-      ...S.st.collections.map(c => ({ label: c.name, action: () => addToCollection(c.id, ids) })),
+      ...collectionChoices().map(c => ({ label: c.label, action: () => addToCollection(c.id, ids) })),
       ...(S.st.collections.length ? [{ sep: true }] : []),
       { label: t('Yeni koleksiyon…'), action: async () => { const n = await prompt(t('Yeni koleksiyon adı')); if (n) newCollection(n, ids); } }
     ] },
-    inCollection ? { label: t('Koleksiyondan çıkar'), icon: 'x', action: () => removeFromCollection(inCollection, ids) } : null,
+    inCollection ? { label: t('Koleksiyondan çıkar'), icon: 'x', action: () => removeFromView(inCollection, ids) } : null,
     { label: t('Etiket ekle…'), icon: 'tag', action: async () => {
       const v = await prompt(t('Etiket(ler) — virgülle ayırın'));
       if (v) { for (const f of fams) { S.st.tags[f.fam.key] = [...new Set([...tagsOf(f.fam.key), ...v.split(',').map(x => x.trim()).filter(Boolean)])]; } save('tags'); emit('data'); }

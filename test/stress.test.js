@@ -93,6 +93,50 @@ module.exports = [
     }
   },
   {
+    // 200 dal × 5 düzey = 1.000 koleksiyon, her birinde 50 font kaydı; ağacın tamamı açık.
+    name: 'yoğun: 1.000 koleksiyonluk ağaç',
+    group: 'stress',
+    timeout: 120,
+    prepare(ctx) {
+      const org = require('../src/organize');
+      const cols = [];
+      for (let b = 0; b < 200; b++) for (let d = 0; d < 5; d++) {
+        cols.push({ id: `k${b}_${d}`, name: `Dal ${b} / ${d}`, fonts: Array.from({ length: 50 }, (_, i) => `l:C:\\yok\\${b}_${d}_${i}.ttf#0`), parent: d ? `k${b}_${d - 1}` : null });
+      }
+      const mem = { collections: org.fromUi([], cols) };
+      ctx.writeLibrary({ collections: org.toDisk(mem).collections, settings: { open: Object.fromEntries(cols.map(c => ['c:' + c.id, true])) } });
+      fs.writeFileSync(path.join(ctx.userData, 'library-extra.json'), JSON.stringify(org.sideOf(mem)));
+    },
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          const st = await import('./state.js');
+          const app = await import('./app.js');
+          const time = fn => { const t = performance.now(); fn(); return performance.now() - t; };
+          const avg = (fn, k = 5) => { let s = 0; for (let i = 0; i < k; i++) s += time(fn); return s / k; };
+          const render = avg(() => app.renderSidebar());
+          const items = document.querySelectorAll('#collectionsNav .side-item').length;
+          const deep = [...document.querySelectorAll('#collectionsNav .side-item')].pop();
+          const menu = avg(() => deep.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 60, clientY: 200 })));
+          const targets = document.querySelectorAll('#menu .mi').length;
+          const check = avg(() => st.canMoveCollection('k0_0', 'k1_0'), 20);
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+          return { n: st.S.st.collections.length, render, items, menu, targets, check };
+        }
+      }
+    ],
+    check(r, t) {
+      const a = t.step(r, 0, 'koleksiyon ağacı');
+      t.equal(a.n, 1000, '1.000 koleksiyon yüklendi');
+      t.equal(a.items, 1000, 'açık ağaçta 1.000 öğe');
+      t.ok(a.render < 300, `kenar çubuğu çizimi ${(a.render || 0).toFixed(1)} ms`);
+      t.ok(a.menu < 300, `en derin koleksiyonun menüsü ${(a.menu || 0).toFixed(1)} ms`);
+      t.ok(a.targets > 0, 'menü açıldı');
+      t.ok(a.check < 20, `sürüklerken taşıma denetimi ${(a.check || 0).toFixed(2)} ms`);
+    }
+  },
+  {
     name: `yoğun: ${BULK} fontu toplu etkinleştirme`,
     group: 'stress',
     timeout: 60 + BULK * 3,

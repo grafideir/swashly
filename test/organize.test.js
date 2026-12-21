@@ -16,15 +16,35 @@ const oldVersionRoundtrip = raw => JSON.parse(JSON.stringify(legacy.libraryState
 const fontId = file => 'l:' + file + '#0';
 const tree = cols => cols.map(c => `${c.id}:${c.name}<${c.parent || '-'}`).join(' | ');
 
+// 1.5.0 biçiminde kitaplık: koleksiyonlar [{ id, name (kısa), fonts, parent }] ile yazılır.
+function writeNested(ctx, cols, extra = {}) {
+  const org = require('../src/organize');
+  const mem = { collections: org.fromUi([], cols) };
+  ctx.writeLibrary({ ...extra, collections: org.toDisk(mem).collections });
+  fs.writeFileSync(path.join(ctx.userData, 'library-extra.json'), JSON.stringify(org.sideOf(mem)));
+  return mem.collections;
+}
+
 // Sayfa içi yardımcılar: kenar çubuğu öğelerini adlarıyla bulmak.
 const SIDE = `{
   items: sel => [...document.querySelectorAll(sel + ' .side-item')],
   names: sel => [...document.querySelectorAll(sel + ' .side-item .name')].map(e => e.textContent),
   item: (sel, name) => [...document.querySelectorAll(sel + ' .side-item')].find(e => e.querySelector('.name').textContent === name),
   count: (sel, name) => { const e = [...document.querySelectorAll(sel + ' .side-item')].find(e => e.querySelector('.name').textContent === name); return e ? +e.querySelector('.count').textContent : -1; },
-  menu: () => [...document.querySelectorAll('#menu .mi')].map(b => b.textContent.trim()),
+  menu: () => [...document.querySelectorAll('#menu .mi')].map(b => b.textContent.trim().replace(/›$/, '')),
   ctx: el => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 60, clientY: 200 }))
 }`;
+
+// Sayfa içi: açılışı bekleme, uyku, koşul bekleme ve kenar çubuğu yardımcıları.
+const PAGE = `const until = async (fn, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { try { const v = await fn(); if (v) return v; } catch {} await new Promise(r => setTimeout(r, 100)); } return false; };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  await until(() => document.getElementById('loading').hidden, 90000);
+  const s = ${SIDE};
+  const st = await import('./state.js');
+  const rows = () => [...document.querySelectorAll('#list .row .fam')].map(e => e.textContent).sort();
+  const mi = text => [...document.querySelectorAll('#menu .mi')].find(b => b.textContent.trim().replace(/›$/, '') === text);
+  const col = name => st.S.st.collections.find(c => c.name === name) || {};
+  const esc = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));`;
 
 module.exports = [
   {
@@ -382,6 +402,246 @@ module.exports = [
       t.ok((by(second, 'k3').aka || []).includes('K1 › K2 › K3'), 'eski yolu hatırlandı (' + JSON.stringify(by(second, 'k3').aka) + ')');
       t.ok((by(second, 'k4').aka || []).includes('K1 › K2 › K3 › K4'), 'altındaki koleksiyonun eski yolu da hatırlandı');
       t.equal(by(second, 'k4').uid, by(first, 'k4').uid, 'kimlik değişmedi');
+    }
+  },
+  {
+    name: 'alt koleksiyonlar: ekleme, birlikte görünüm ve sayı',
+    timeout: 90,
+    prepare(ctx) {
+      const dir = path.join(ctx.dir, 'fonts');
+      const ids = uniqueFonts(dir, 3, 'Va').map(f => fontId(f.file));
+      ctx.writeLibrary({ folders: [{ id: 'f1', path: dir }], collections: [{ id: 'c1', name: 'Müşteri A', fonts: [ids[0]] }, { id: 'c2', name: 'Müşteri B', fonts: [] }] });
+      return { ids };
+    },
+    steps: [
+      { js: async v => { window.__v = v; return true; } },
+      {
+        js: `(async () => {
+          ${PAGE}
+          const ids = window.__v.ids;
+          const out = {};
+          s.ctx(s.item('#collectionsNav', 'Müşteri A'));
+          await sleep(100);
+          out.menu = s.menu();
+          mi('Alt koleksiyon ekle…').click();
+          await until(() => document.getElementById('pmInput'), 5000);
+          document.getElementById('pmInput').value = 'Logo';
+          document.getElementById('pmOk').click();
+          await until(() => s.names('#collectionsNav').includes('Logo'), 5000);
+          out.names = s.names('#collectionsNav');
+          const logo = col('Logo');
+          out.logoId = logo.id;
+          out.logoParent = logo.parent;
+          out.ind = s.item('#collectionsNav', 'Logo').style.getPropertyValue('--ind');
+          out.arrow = !!s.item('#collectionsNav', 'Müşteri A').querySelector('[data-tw]');
+          st.addToCollection(logo.id, [ids[1], ids[2]]);
+          st.addToCollection('c1', [ids[2]]);
+          await sleep(100);
+          out.countA = s.count('#collectionsNav', 'Müşteri A');
+          out.countLogo = s.count('#collectionsNav', 'Logo');
+          s.item('#collectionsNav', 'Müşteri A').click();
+          await sleep(200);
+          out.rowsA = rows();
+          s.item('#collectionsNav', 'Logo').click();
+          await sleep(200);
+          out.rowsLogo = rows();
+          document.querySelector('#list .row').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 200 }));
+          await sleep(100);
+          mi('Koleksiyona ekle').click();
+          await sleep(100);
+          out.collect = s.menu();
+          esc();
+          s.item('#collectionsNav', 'Müşteri A').querySelector('[data-tw]').click();
+          out.collapsed = s.names('#collectionsNav');
+          out.view = st.S.view.id;
+          return out;
+        })()`
+      },
+      { wait: 700, js: () => true }
+    ],
+    check(r, t, ctx) {
+      const o = t.step(r, 1, 'arayüz');
+      const ids = ctx.vars.ids;
+      const menu = (o.menu || []).join(' | ');
+      t.ok(menu.includes('Alt koleksiyon ekle…') && menu.includes('Taşı'), 'koleksiyon menüsünde alt koleksiyon ekleme ve taşıma var (' + menu + ')');
+      t.equal(JSON.stringify(o.names), '["Müşteri A","Logo","Müşteri B"]', 'alt koleksiyon üstünün altında, üst kendiliğinden açıldı');
+      t.equal(o.logoParent, 'c1', 'Logo, Müşteri A\'nın altında');
+      t.equal(o.ind, '1', 'alt koleksiyon girintili');
+      t.ok(o.arrow, 'üst koleksiyonda açma oku var');
+      t.equal(o.countA, 3, 'üst koleksiyon sayısı alt koleksiyonlarını da sayıyor, aynı font bir kez');
+      t.equal(o.countLogo, 2, 'Logo sayısı 2');
+      t.equal(JSON.stringify(o.rowsA), '["Va001","Va002","Va003"]', 'üste tıklayınca alt koleksiyonların fontları da görünüyor');
+      t.equal(JSON.stringify(o.rowsLogo), '["Va002","Va003"]', 'alt koleksiyona tıklayınca yalnızca onun fontları');
+      const collect = o.collect || [];
+      t.ok(collect.includes('Müşteri A › Logo') && collect.includes('Müşteri B'), 'Koleksiyona ekle menüsünde alt koleksiyon yoluyla (' + collect.join(' | ') + ')');
+      t.equal(JSON.stringify(o.collapsed), '["Müşteri A","Müşteri B"]', 'ok kapatınca alt koleksiyon gizlendi');
+      t.equal(o.view, o.logoId, 'kapatmak görünümü değiştirmedi');
+      const disk = readLib(ctx);
+      const logo = disk.collections.find(c => c.short === 'Logo') || {};
+      t.equal(logo.name, 'Müşteri A › Logo', 'diskte düz yol adı');
+      t.equal(logo.parent, 'c1', 'diskte üst bağlantı');
+      t.equal(JSON.stringify(logo.fonts), JSON.stringify([ids[1], ids[2]]), 'Logo fontları kaydedildi');
+      t.equal(JSON.stringify((disk.collections.find(c => c.id === 'c1') || {}).fonts), JSON.stringify([ids[0], ids[2]]), 'Müşteri A yalnızca kendi fontlarını tutuyor');
+      t.ok(!(disk.settings.open || {})['c:c1'], 'kapatılan koleksiyon kapalı kaydedildi');
+    }
+  },
+  {
+    name: 'alt koleksiyonlar: üst görünümde çıkarma ve silince bir üst düzey',
+    timeout: 90,
+    prepare(ctx) {
+      const dir = path.join(ctx.dir, 'fonts');
+      const ids = uniqueFonts(dir, 3, 'Vb').map(f => fontId(f.file));
+      writeNested(ctx, [
+        { id: 'c1', name: 'Müşteri A', fonts: [ids[0]], parent: null },
+        { id: 'c2', name: 'Logo', fonts: [ids[1], ids[2]], parent: 'c1' },
+        { id: 'c3', name: 'İkon', fonts: [ids[2]], parent: 'c2' }
+      ], { folders: [{ id: 'f1', path: dir }], settings: { open: { 'c:c1': true, 'c:c2': true } } });
+      return { ids };
+    },
+    steps: [
+      {
+        js: `(async () => {
+          ${PAGE}
+          const out = {};
+          const confirmText = async () => { await until(() => document.getElementById('cfYes'), 5000); const text = document.querySelector('#modal .lead').textContent; document.getElementById('cfYes').click(); await sleep(200); return text; };
+          out.start = s.names('#collectionsNav');
+          out.inds = s.items('#collectionsNav').map(e => e.style.getPropertyValue('--ind') || '0');
+          s.item('#collectionsNav', 'Müşteri A').click();
+          await sleep(200);
+          out.rows = rows();
+          const row = [...document.querySelectorAll('#list .row')].find(r => r.querySelector('.fam').textContent === 'Vb003');
+          row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 200 }));
+          await sleep(100);
+          mi('Koleksiyondan çıkar').click();
+          out.removeText = await confirmText();
+          out.after = rows();
+          out.logo = col('Logo').fonts.length;
+          out.ikon = col('İkon').fonts.length;
+          s.ctx(s.item('#collectionsNav', 'Logo'));
+          await sleep(100);
+          mi('Koleksiyonu sil').click();
+          out.delText = await confirmText();
+          out.afterDel = s.names('#collectionsNav');
+          out.ikonParent = col('İkon').parent;
+          out.ikonInd = s.item('#collectionsNav', 'İkon').style.getPropertyValue('--ind');
+          s.ctx(s.item('#collectionsNav', 'Müşteri A'));
+          await sleep(100);
+          mi('Koleksiyonu sil').click();
+          await confirmText();
+          out.final = s.names('#collectionsNav');
+          out.finalParent = col('İkon').parent;
+          out.view = st.S.view.type;
+          out.fonts = st.S.fonts.length;
+          return out;
+        })()`
+      },
+      { wait: 700, js: () => true }
+    ],
+    check(r, t, ctx) {
+      const o = t.step(r, 0, 'arayüz');
+      t.equal(JSON.stringify(o.start), '["Müşteri A","Logo","İkon"]', 'kaydedilmiş açık ağaç açılışta görünüyor');
+      t.equal(JSON.stringify(o.inds), '["0","1","2"]', 'girintiler düzeye göre');
+      t.equal(JSON.stringify(o.rows), '["Vb001","Vb002","Vb003"]', 'üst görünümde tüm alt ağacın fontları');
+      t.ok(/alt koleksiyonlarından/.test(o.removeText || ''), 'çıkarmadan önce alt koleksiyonlardan da çıkacağı soruldu (' + o.removeText + ')');
+      t.equal(JSON.stringify(o.after), '["Vb001","Vb002"]', 'font üst görünümden çıktı');
+      t.equal(o.logo, 1, 'Logo\'dan çıkarıldı');
+      t.equal(o.ikon, 0, 'İkon\'dan çıkarıldı');
+      t.ok(/Alt koleksiyonları \(1\)/.test(o.delText || ''), 'silme onayı alt koleksiyonları anıyor (' + o.delText + ')');
+      t.equal(JSON.stringify(o.afterDel), '["Müşteri A","İkon"]', 'Logo silindi, İkon duruyor');
+      t.equal(o.ikonParent, 'c1', 'İkon bir üst düzeye çıktı');
+      t.equal(o.ikonInd, '1', 'İkon girintisi bir azaldı');
+      t.equal(JSON.stringify(o.final), '["İkon"]', 'Müşteri A silinince İkon üst düzeyde kaldı');
+      t.equal(o.finalParent, null, 'İkon üst düzeyde');
+      t.equal(o.view, 'all', 'silinen koleksiyonun görünümünden Tüm fontlar\'a dönüldü');
+      t.equal(o.fonts, 3, 'hiçbir font silinmedi');
+      const disk = readLib(ctx);
+      t.equal(JSON.stringify(disk.collections.map(c => [c.id, c.name, c.parent || null, c.fonts.length])), '[["c3","İkon",null,0]]', 'diskte yalnızca İkon kaldı, üst düzeyde');
+    }
+  },
+  {
+    name: 'alt koleksiyonlar: menüyle ve sürükleyerek taşıma, derinlik sınırı',
+    timeout: 90,
+    prepare(ctx) {
+      const chain = [1, 2, 3, 4, 5].map(i => ({ id: 'l' + i, name: 'L' + i, fonts: [], parent: i > 1 ? 'l' + (i - 1) : null }));
+      writeNested(ctx, [
+        { id: 'c1', name: 'Müşteri A', fonts: [], parent: null },
+        { id: 'c2', name: 'Müşteri B', fonts: [], parent: null },
+        { id: 'c4', name: 'Alt', fonts: [], parent: 'c2' },
+        { id: 'c3', name: 'Logo', fonts: [], parent: 'c1' },
+        ...chain
+      ], { settings: { open: Object.fromEntries(['c1', 'c2', 'l1', 'l2', 'l3', 'l4'].map(id => ['c:' + id, true])) } });
+    },
+    steps: [
+      {
+        js: `(async () => {
+          ${PAGE}
+          const out = {};
+          const sub = async (name, label) => { esc(); s.ctx(s.item('#collectionsNav', name)); await sleep(80); const b = mi(label); if (!b) return null; b.click(); await sleep(80); return s.menu(); };
+          const fire = (el, type, dt) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+          const drag = async (from, to) => {
+            const dt = new DataTransfer();
+            const src = s.item('#collectionsNav', from);
+            fire(src, 'dragstart', dt);
+            fire(to, 'dragenter', dt);
+            fire(to, 'dragover', dt);
+            const allowed = to.classList.contains('drop');
+            fire(to, 'drop', dt);
+            fire(src, 'dragend', dt);
+            await sleep(150);
+            return allowed;
+          };
+          out.start = s.names('#collectionsNav');
+          out.moveLogo = await sub('Logo', 'Taşı');
+          out.moveB = await sub('Müşteri B', 'Taşı');
+          esc();
+          s.ctx(s.item('#collectionsNav', 'L5'));
+          await sleep(80);
+          out.l5Add = mi('Alt koleksiyon ekle…') ? mi('Alt koleksiyon ekle…').disabled : 'yok';
+          esc();
+          s.ctx(s.item('#collectionsNav', 'L4'));
+          await sleep(80);
+          out.l4Add = mi('Alt koleksiyon ekle…') ? mi('Alt koleksiyon ekle…').disabled : 'yok';
+          await sub('Logo', 'Taşı');
+          mi('L1 › L2').click();
+          await sleep(150);
+          out.afterMenu = col('Logo').parent;
+          out.namesAfterMenu = s.names('#collectionsNav');
+          out.d1 = await drag('Logo', s.item('#collectionsNav', 'Müşteri A'));
+          out.p1 = col('Logo').parent;
+          out.d2 = await drag('Müşteri A', s.item('#collectionsNav', 'Logo'));
+          out.p2 = col('Müşteri A').parent;
+          out.d3 = await drag('L1', s.item('#collectionsNav', 'Müşteri B'));
+          out.p3 = col('L1').parent;
+          out.d4 = await drag('Logo', document.querySelector('[data-section="collections"] h3'));
+          out.p4 = col('Logo').parent;
+          out.headClosed = document.querySelector('[data-section="collections"]').classList.contains('closed');
+          out.final = s.names('#collectionsNav');
+          out.leftover = document.querySelectorAll('.drop').length;
+          return out;
+        })()`
+      },
+      { wait: 700, js: () => true }
+    ],
+    check(r, t, ctx) {
+      const o = t.step(r, 0, 'arayüz');
+      t.equal(JSON.stringify(o.start), '["Müşteri A","Logo","Müşteri B","Alt","L1","L2","L3","L4","L5"]', 'başlangıç ağacı');
+      t.equal(JSON.stringify(o.moveLogo), '["Üst düzey","Müşteri B","Müşteri B › Alt","L1","L1 › L2","L1 › L2 › L3","L1 › L2 › L3 › L4"]', 'Logo için hedefler: şimdiki üstü ve 5. düzey yok (' + JSON.stringify(o.moveLogo) + ')');
+      t.equal(JSON.stringify(o.moveB), '["Müşteri A","Müşteri A › Logo","L1","L1 › L2","L1 › L2 › L3"]', 'Müşteri B için: kendi alt koleksiyonu ve 5 düzeyi aşan hedefler yok (' + JSON.stringify(o.moveB) + ')');
+      t.equal(o.l5Add, true, '5. düzeyde alt koleksiyon eklenemiyor');
+      t.equal(o.l4Add, false, '4. düzeyde alt koleksiyon eklenebiliyor');
+      t.equal(o.afterMenu, 'l2', 'menüyle L1 › L2 altına taşındı');
+      t.equal(JSON.stringify(o.namesAfterMenu), '["Müşteri A","Müşteri B","Alt","L1","L2","Logo","L3","L4","L5"]', 'taşınan koleksiyon yeni yerinde görünüyor');
+      t.ok(o.d1 === true && o.p1 === 'c1', 'sürükleyerek Müşteri A\'nın altına taşındı');
+      t.ok(o.d2 === false && o.p2 === null, 'koleksiyon kendi alt koleksiyonuna bırakılamıyor');
+      t.ok(o.d3 === false && o.p3 === null, '5 düzeyi aşacak bırakma reddedildi');
+      t.ok(o.d4 === true && o.p4 === null, 'başlığa bırakınca üst düzeye çıktı');
+      t.ok(!o.headClosed, 'başlığa bırakmak bölümü kapatmadı');
+      t.equal(JSON.stringify(o.final), '["Müşteri A","Müşteri B","Alt","Logo","L1","L2","L3","L4","L5"]', 'son ağaç');
+      t.equal(o.leftover, 0, 'bırakma vurgusu kalmadı');
+      const logo = readLib(ctx).collections.find(c => c.id === 'c3') || {};
+      t.ok(logo.moved > 0 && (logo.parent || null) === null, 'diskte üst düzeyde, taşınma zamanı var');
+      const aka = logo.aka || [];
+      t.ok(aka.includes('Müşteri A › Logo') && aka.includes('L1 › L2 › Logo'), 'eski yollar hatırlandı (' + JSON.stringify(aka) + ')');
     }
   }
 ];

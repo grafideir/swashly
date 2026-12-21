@@ -1,7 +1,7 @@
 // Detay, karşılaştırma, glif, otomatik aktivasyon ve ayarlar sayfaları; CSS, yazdırma.
 import { icons, hydrateIcons } from './icons.js';
 import { $, $$, esc, toast, openMenu, menuAt, openModal, closeModal, prompt, copyText, confirmDialog } from './ui.js';
-import { S, api, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection, tagsOf, setTags, saveSettings, emit, syncSets, setFolderAuto } from './state.js';
+import { S, api, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection, collectionChoices, tagsOf, setTags, saveSettings, emit, syncSets, setFolderAuto } from './state.js';
 import { ensureFace, requestFace } from './fontload.js';
 import { updateStatusText } from './update.js';
 import { t, LOCALE } from './i18n.js';
@@ -139,7 +139,7 @@ function renderDetailHead() {
   $('#dToggle').onclick = () => toggleStyles(fam.styles);
   $('#dFav').onclick = () => toggleFavorite(fam.styles);
   $('#dCol').onclick = e => menuAt(e.currentTarget, [{ header: t('Koleksiyona ekle') },
-    ...S.st.collections.map(c => ({ label: c.name, action: () => addToCollection(c.id, ids) })),
+    ...collectionChoices().map(c => ({ label: c.label, action: () => addToCollection(c.id, ids) })),
     { sep: true }, { label: t('Yeni koleksiyon…'), action: async () => { const n = await prompt(t('Yeni koleksiyon adı')); if (n) newCollection(n, ids); } }]);
   $('#dMore').onclick = e => menuAt(e.currentTarget, [
     { label: t('Dosyaları dışa aktar…'), icon: 'download', action: () => api.exportFonts(ids, fam.family).then(r => r && toast(t('{n} dosya dışa aktarıldı', { n: r.count }))) },
@@ -198,7 +198,7 @@ function renderStyles(body) {
     openMenu([
       { label: S.activeSet.has(f.id) ? t('Devre dışı bırak') : t('Etkinleştir'), action: () => toggleStyles([f]) },
       { label: S.favSet.has(f.id) ? t('Favorilerden çıkar') : t('Favorilere ekle'), action: () => toggleFavorite([f]) },
-      { label: t('Koleksiyona ekle'), submenu: S.st.collections.map(c => ({ label: c.name, action: () => addToCollection(c.id, [f.id]) })).concat([{ label: t('Yeni koleksiyon…'), action: async () => { const n = await prompt(t('Yeni koleksiyon adı')); if (n) newCollection(n, [f.id]); } }]) },
+      { label: t('Koleksiyona ekle'), submenu: collectionChoices().map(c => ({ label: c.label, action: () => addToCollection(c.id, [f.id]) })).concat([{ label: t('Yeni koleksiyon…'), action: async () => { const n = await prompt(t('Yeni koleksiyon adı')); if (n) newCollection(n, [f.id]); } }]) },
       { label: t('Glifleri göster'), action: () => { if (!detail) return; detail.styleId = f.id; detail.tab = 'glyphs'; renderDetail(); } },
       { label: t('Dosyayı göster'), action: () => api.showInFolder(f.id) }
     ], e.clientX, e.clientY);

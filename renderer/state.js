@@ -206,9 +206,134 @@ export function toggleFavorite(styles) {
 }
 
 // ---------- Koleksiyonlar ----------
-export function newCollection(name, ids = []) {
-  const c = { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, fonts: [...new Set(ids)] };
+// Koleksiyonlar iç içe olabilir: parent üst koleksiyonun kimliği (üst düzeyde null), en fazla 5 düzey.
+// Üst koleksiyon, alt koleksiyonlarındaki fontları da gösterir ve sayar. Sıra kayıt sırasıdır.
+export const COL_SEP = ' › ';
+export const MAX_DEPTH = 5;
+
+// { byId, kids: Map(üst kimliği | null → [koleksiyon]) }. Bozuk bağlantı (olmayan üst, döngü) üst düzey sayılır.
+function colIndex() {
+  const list = S.st.collections;
+  const byId = new Map(list.map(c => [c.id, c]));
+  const parentOf = c => c.parent && c.parent !== c.id && byId.has(c.parent) ? c.parent : null;
+  const kids = new Map([[null, []]]);
+  for (const c of list) {
+    const p = parentOf(c);
+    if (!kids.has(p)) kids.set(p, []);
+    kids.get(p).push(c);
+  }
+  // Üst düzeyden ulaşılamayanlar (döngü) üst düzeyde gösterilir; hiçbiri kaybolmaz.
+  const seen = new Set();
+  const walk = p => { for (const c of kids.get(p) || []) if (!seen.has(c.id)) { seen.add(c.id); walk(c.id); } };
+  walk(null);
+  for (const c of list) if (!seen.has(c.id)) { kids.get(null).push(c); seen.add(c.id); walk(c.id); }
+  return { byId, kids };
+}
+
+// Ağaç sırasıyla bütün koleksiyonlar: [{ c, parent (gösterilen üst), depth (1 = üst düzey), path, hasKids }]
+export function collectionTree(idx = colIndex()) {
+  const out = [];
+  const seen = new Set();
+  const walk = (p, depth, pre) => {
+    for (const c of idx.kids.get(p) || []) {
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      const path = pre ? pre + COL_SEP + c.name : c.name;
+      out.push({ c, parent: p, depth, path, hasKids: (idx.kids.get(c.id) || []).length > 0 });
+      walk(c.id, depth + 1, path);
+    }
+  };
+  walk(null, 1, '');
+  return out;
+}
+
+// Koleksiyon ve bütün alt koleksiyonlarının kimlikleri.
+export function subtreeIds(id, idx = colIndex()) {
+  const out = [id];
+  const seen = new Set(out);
+  for (let i = 0; i < out.length; i++) for (const c of idx.kids.get(out[i]) || []) if (!seen.has(c.id)) { seen.add(c.id); out.push(c.id); }
+  return out;
+}
+
+const depthIn = tree => new Map(tree.map(x => [x.c.id, x.depth]));
+export function colDepth(id) { return depthIn(collectionTree()).get(id) || 1; }
+export function colPath(id) { const x = collectionTree().find(x => x.c.id === id); return x ? x.path : ''; }
+
+// Koleksiyona ekleme menüleri: ağaç sırasıyla, alt koleksiyonlar yoluyla ("Müşteri A › Logo").
+export function collectionChoices() {
+  return collectionTree().map(x => ({ id: x.c.id, label: x.path }));
+}
+
+// Koleksiyon ile alt koleksiyonlarındaki fontlar (yinelenmeden).
+export function collectionFontIds(id, idx = colIndex()) {
+  const set = new Set();
+  for (const cid of subtreeIds(id, idx)) for (const f of idx.byId.get(cid)?.fonts || []) set.add(f);
+  return set;
+}
+
+// Her koleksiyon için alt ağacındaki fontlar: kenar çubuğu sayıları tek geçişte hesaplanır.
+// Gösterilen ağaçtaki üst zinciri izlenir (döngüsüz, en fazla 5 adım).
+export function collectionUnions(idx = colIndex()) {
+  const tree = collectionTree(idx);
+  const up = new Map(tree.map(x => [x.c.id, x.parent]));
+  const sets = new Map(tree.map(x => [x.c.id, new Set()]));
+  for (const x of tree) {
+    for (let id = x.c.id, guard = 0; id && guard <= MAX_DEPTH; id = up.get(id), guard++) {
+      const set = sets.get(id);
+      for (const f of x.c.fonts) set.add(f);
+    }
+  }
+  return sets;
+}
+
+// Taşıma kuralları: hedef kendisi ya da alt koleksiyonu değil, şimdiki üstü değil, taşınınca hiçbir dal
+// 5 düzeyi aşmıyor. Ağaç bir kez kurulur; menü 1.000 koleksiyonda da hızlı açılır.
+function moveRules(id, idx) {
+  const tree = collectionTree(idx);
+  const me = tree.find(x => x.c.id === id);
+  if (!me) return null;
+  const depth = depthIn(tree);
+  const sub = subtreeIds(id, idx);
+  const height = Math.max(...sub.map(x => (depth.get(x) || me.depth) - me.depth + 1));
+  const sset = new Set(sub);
+  const ok = parent => parent === null ? me.parent !== null
+    : depth.has(parent) && parent !== me.parent && !sset.has(parent) && depth.get(parent) + height <= MAX_DEPTH;
+  return { tree, ok };
+}
+export function canMoveCollection(id, parent) {
+  const r = moveRules(id, colIndex());
+  return !!r && r.ok(parent);
+}
+// Taşıma hedefleri (menü için): ağaç sırasıyla yol etiketleri.
+export function moveTargets(id) {
+  const r = moveRules(id, colIndex());
+  return r ? r.tree.filter(x => r.ok(x.c.id)).map(x => ({ id: x.c.id, label: x.path })) : [];
+}
+
+// Hedefin ve üstlerinin ağacı açılır: taşınan ya da eklenen koleksiyon görünür kalır.
+function revealCollection(id) {
+  const idx = colIndex();
+  let p = idx.byId.get(id), guard = 0;
+  while (p && guard++ <= MAX_DEPTH + 1) {
+    if (!isOpenKey('c:' + p.id)) setOpenKey('c:' + p.id, true);
+    p = p.parent && p.parent !== p.id ? idx.byId.get(p.parent) : null;
+  }
+}
+
+export function moveCollection(id, parent) {
+  if (!canMoveCollection(id, parent)) return false;
+  S.st.collections.find(c => c.id === id).parent = parent;
+  if (parent) revealCollection(parent);
+  save('collections');
+  emit('data');
+  return true;
+}
+
+export function newCollection(name, ids = [], parent = null) {
+  if (parent && (!S.st.collections.some(c => c.id === parent) || colDepth(parent) >= MAX_DEPTH)) parent = null;
+  const c = { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, fonts: [...new Set(ids)], parent };
   S.st.collections.push(c);
+  if (parent) revealCollection(parent);
   save('collections');
   emit('data');
   return c;
@@ -224,20 +349,36 @@ export function addToCollection(cid, ids) {
   emit('data');
   toast(t('{n} font “{name}” koleksiyonuna eklendi', { n: set.size - before, name: c.name }));
 }
-export function removeFromCollection(cid, ids) {
-  const c = S.st.collections.find(x => x.id === cid);
-  if (!c) return;
+// deep: alt koleksiyonlardan da çıkarır (üst görünümde görünen her font gerçekten çıksın diye).
+export function removeFromCollection(cid, ids, deep = false) {
+  const idx = colIndex();
+  if (!idx.byId.has(cid)) return;
   const rm = new Set(ids);
-  c.fonts = c.fonts.filter(id => !rm.has(id));
+  for (const id of deep ? subtreeIds(cid, idx) : [cid]) {
+    const c = idx.byId.get(id);
+    c.fonts = c.fonts.filter(f => !rm.has(f));
+  }
   save('collections');
   emit('data');
+}
+// Alt koleksiyonlardan birinde bu fontlardan biri var mı (çıkarmadan önce sormak için).
+export function inSubcollections(cid, ids) {
+  const idx = colIndex();
+  const set = new Set(ids);
+  return subtreeIds(cid, idx).slice(1).some(id => idx.byId.get(id).fonts.some(f => set.has(f)));
 }
 export function renameCollection(cid, name) {
   const c = S.st.collections.find(x => x.id === cid);
   if (c && name) { c.name = name; save('collections'); emit('data'); }
 }
+// Alt koleksiyonlar silinmez, bir üst düzeye çıkar (silinenin üstüne ya da üst düzeye).
 export function deleteCollection(cid) {
+  const gone = S.st.collections.find(x => x.id === cid);
+  if (!gone) return;
+  const up = gone.parent && gone.parent !== cid && S.st.collections.some(x => x.id === gone.parent) ? gone.parent : null;
+  for (const c of S.st.collections) if (c.parent === cid) c.parent = up;
   S.st.collections = S.st.collections.filter(x => x.id !== cid);
+  if (isOpenKey('c:' + cid)) setOpenKey('c:' + cid, false);
   if (S.view.type === 'collection' && S.view.id === cid) S.view = { type: 'all' };
   save('collections');
   emit('data');
@@ -277,8 +418,7 @@ export function stylePredicate(view) {
     case 'active': return f => S.activeSet.has(f.id);
     case 'inactive': return f => !S.activeSet.has(f.id);
     case 'collection': {
-      const c = S.st.collections.find(x => x.id === view.id);
-      const set = new Set(c ? c.fonts : []);
+      const set = S.st.collections.some(x => x.id === view.id) ? collectionFontIds(view.id) : new Set();
       return f => set.has(f.id);
     }
     case 'provider': return f => f.source === view.id;
