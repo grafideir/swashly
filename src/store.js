@@ -9,10 +9,13 @@ function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+// - serialize: bellekteki veriyi diskteki biçime çevirir; onSaved: başarılı kayıttan sonra çağrılır.
 class Store {
-  constructor(file, defaults, { normalize = (raw, d) => ({ ...structuredClone(d), ...raw }), onError = () => {} } = {}) {
+  constructor(file, defaults, { normalize = (raw, d) => ({ ...structuredClone(d), ...raw }), serialize = d => d, onSaved = () => {}, onError = () => {} } = {}) {
     this.file = file;
     this.onError = onError;
+    this.serialize = serialize;
+    this.onSaved = onSaved;
     this.timer = null;
     this.failed = false;
     let raw = {};
@@ -44,7 +47,7 @@ class Store {
     const tmp = this.file + '.tmp';
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(tmp, JSON.stringify(this.data));
+      fs.writeFileSync(tmp, JSON.stringify(this.serialize(this.data)));
       let err = null;
       for (let i = 0; i < 6; i++) {
         try { fs.renameSync(tmp, this.file); err = null; break; } catch (e) {
@@ -55,6 +58,7 @@ class Store {
       }
       if (err) throw err;
       this.failed = false;
+      try { this.onSaved(this.data); } catch (e) { this.onError(e); }
       return true;
     } catch (e) {
       try { fs.rmSync(tmp, { force: true }); } catch { /* */ }

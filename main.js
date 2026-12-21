@@ -7,6 +7,7 @@ const { Google } = require('./src/google');
 const scanner = require('./src/scanner');
 const activation = require('./src/activation');
 const sanitize = require('./src/sanitize');
+const organize = require('./src/organize');
 const { migrateUserData, LEGACY_NAME } = require('./src/migrate');
 const lang = require('./src/lang');
 
@@ -54,7 +55,7 @@ const DEFAULTS = {
   active: [],           // font id'leri
   favorites: [],
   recent: [],           // [{id, t}]
-  collections: [],      // [{id, name, fonts: []}]
+  collections: [],      // [{id, name, fonts: [], parent, uid, moved, aka}] — bkz. src/organize.js
   tags: {},             // { family-key: [tag] }
   providers: { google: true },
   settings: {
@@ -65,8 +66,23 @@ const DEFAULTS = {
     open: {}            // kenar çubuğunda açık ağaç düğümleri (klasör ve koleksiyon)
   }
 };
+// 1.5.0 eklerinin yan dosyası: eski bir sürüm library.json'u bu ekler olmadan yeniden yazarsa
+// alt koleksiyon düzeni buradan geri gelir (bkz. src/organize.js). Eski sürümler bu dosyayı bilmez.
+const extraPath = path.join(userDir, 'library-extra.json');
+let extraSaved = '';
+function saveExtra(data) {
+  const json = JSON.stringify(organize.sideOf(data));
+  if (json === extraSaved) return;
+  try {
+    fs.writeFileSync(extraPath + '.tmp', json);
+    fs.renameSync(extraPath + '.tmp', extraPath);
+    extraSaved = json;
+  } catch (e) { logError('store', e); }
+}
 const store = new Store(path.join(userDir, 'library.json'), DEFAULTS, {
-  normalize: sanitize.libraryState,
+  normalize: (raw, d) => organize.load(sanitize.libraryState(raw, d), raw, organize.readSide(extraPath)),
+  serialize: organize.toDisk,
+  onSaved: saveExtra,
   onError: e => { logError('store', e); send('notice', M('Ayarlar kaydedilemedi: {msg}', { msg: e.message })); }
 });
 
@@ -678,7 +694,7 @@ function importSyncData(data) {
     for (const k of c.fonts) { const id = byKey.get(k); if (id) set.add(id); }
     target.fonts = [...set];
   }
-  store.set('collections', cols);
+  store.set('collections', organize.tidy(cols));
   const fav = new Set(store.get('favorites'));
   for (const k of sanitize.strArray(data.favorites)) { const id = byKey.get(k); if (id) fav.add(id); }
   store.set('favorites', [...fav]);
@@ -714,7 +730,7 @@ const SETTABLE = {
     next.trayHintShown = cur.trayHintShown || next.trayHintShown;
     return next;
   },
-  collections: v => sanitize.collections(v),
+  collections: v => organize.fromUi(store.get('collections'), sanitize.collections(v)),
   favorites: v => sanitize.strArray(v),
   tags: v => sanitize.tags(v)
 };

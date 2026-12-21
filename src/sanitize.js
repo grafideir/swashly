@@ -52,18 +52,32 @@ function recent(v) {
     .map(r => ({ id: r.id, t: r.t })).slice(0, 100);
 }
 
+const isRef = v => typeof v === 'string' && !!v && v.length <= 64 && !FORBIDDEN_KEYS.has(v);
+
+// Koleksiyonlar. 1.5.0 ekleri (eski sürümler okumaz): üst koleksiyon, kalıcı kimlik, taşınma
+// zamanı, eski düz yollar ve diskte kısa ad (`short`). Ağacın tutarlılığı src/organize.js'te.
 function collections(v) {
   if (!Array.isArray(v)) return [];
   const out = [];
+  const ids = new Set();
   for (const c of v) {
     if (!isObj(c)) continue;
     const name = cleanStr(c.name, 120);
     if (!name) continue;
-    out.push({
-      id: typeof c.id === 'string' && c.id ? c.id.slice(0, 64) : newId('c'),
+    let id = typeof c.id === 'string' && c.id ? c.id.slice(0, 64) : newId('c');
+    if (ids.has(id)) id = newId('c');
+    ids.add(id);
+    const item = {
+      id,
       name,
-      fonts: strArray(c.fonts)
-    });
+      fonts: strArray(c.fonts),
+      parent: isRef(c.parent) ? c.parent : null,
+      uid: isRef(c.uid) ? c.uid : null,
+      moved: Number.isFinite(c.moved) && c.moved > 0 ? Math.floor(Math.min(c.moved, Date.now() + 86400000)) : 0,
+      aka: strArray(c.aka, 8, 500).map(x => cleanStr(x, 120)).filter(Boolean)
+    };
+    if (typeof c.short === 'string') item.short = cleanStr(c.short, 120);
+    out.push(item);
     if (out.length >= 1000) break;
   }
   return out;
