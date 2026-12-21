@@ -57,6 +57,7 @@ const DEFAULTS = {
   recent: [],           // [{id, t}]
   collections: [],      // [{id, name, fonts: [], parent, uid, moved, aka}] — bkz. src/organize.js
   tags: {},             // { family-key: [tag] }
+  fixes: {},            // aile adı düzeltmeleri { taşınabilir anahtar: { f?, s?, t } } — yalnızca Swashly'de görünür
   providers: { google: true },
   settings: {
     theme: 'system', previewText: 'The quick brown fox jumps over the lazy dog.', size: 42,
@@ -651,7 +652,8 @@ function syncExport() {
   const data = {
     version: 1, updated: Date.now(), collections,
     favorites: store.get('favorites').map(toKey).filter(Boolean),
-    tags: store.get('tags')
+    tags: store.get('tags'),
+    fixes: store.get('fixes')
   };
   // Klasörde eski adlı dosya varsa, uygulamanın eski sürümünü kullanan başka bir bilgisayar
   // da bu klasörle eşitleniyordur: o da güncel kalsın diye eski adlı dosya da yazılır.
@@ -693,6 +695,8 @@ function importSyncData(data) {
   for (const k of sanitize.strArray(data.favorites)) { const id = byKey.get(k); if (id) fav.add(id); }
   store.set('favorites', [...fav]);
   store.set('tags', sanitize.tags({ ...sanitize.tags(data.tags), ...store.get('tags') }));
+  const fx = organize.mergeFixes(store.get('fixes'), sanitize.fixes(data.fixes));
+  if (fx.changed) store.set('fixes', fx.fixes);
 }
 
 // ---------- IPC ----------
@@ -726,6 +730,7 @@ const SETTABLE = {
   },
   collections: v => organize.fromUi(store.get('collections'), sanitize.collections(v)),
   favorites: v => sanitize.strArray(v),
+  fixes: v => sanitize.fixes(v),
   tags: v => sanitize.tags(v)
 };
 

@@ -11,7 +11,7 @@
 //    library.json'da `short` yoksa (eski sürüm yazmış) düzen yan dosyadan geri kurulur.
 const fs = require('fs');
 const crypto = require('crypto');
-const { cleanStr, isObj, strArray, FORBIDDEN_KEYS } = require('./sanitize');
+const { cleanStr, isObj, strArray, FORBIDDEN_KEYS, fixes: cleanFixes, MAX_FIXES } = require('./sanitize');
 
 const SEP = ' › ';
 const MAX_DEPTH = 5;
@@ -243,6 +243,24 @@ function importCollections(prev, entries, toId, { now = Date.now(), newId } = {}
   return list;
 }
 
+// ---------- Aile adı düzeltmeleri ----------
+// Senkron birleştirmesi: anahtar başına zamanı yeni olan kazanır ("özgün ada döndür" işareti de).
+// Zamanlar eşitse iki bilgisayar da aynı kaydı seçsin diye metin karşılaştırılır. Yerel nesne değişmez.
+function mergeFixes(local, incoming) {
+  const out = { ...local };
+  let changed = false, n = Object.keys(out).length;
+  for (const [k, e] of Object.entries(incoming || {})) {
+    const cur = out[k];
+    if (!cur) {
+      if (n >= MAX_FIXES) continue;
+      n++;
+    } else if (!(e.t > cur.t || (e.t === cur.t && JSON.stringify(e) > JSON.stringify(cur)))) continue;
+    out[k] = e;
+    changed = true;
+  }
+  return { fixes: out, changed };
+}
+
 // ---------- Disk ----------
 function toDisk(data) {
   const cols = data.collections || [];
@@ -264,7 +282,7 @@ function sideOf(data) {
     if (FORBIDDEN_KEYS.has(c.id)) continue;
     collections[c.id] = { short: c.name, full: flats.get(c.id), parent: c.parent || null, uid: c.uid || null, moved: c.moved || 0, aka: c.aka || [] };
   }
-  return { version: 1, collections };
+  return { version: 1, collections, fixes: data.fixes || {} };
 }
 
 // Yan dosya yerel ama yine de doğrulanır: bozuk ya da elle düzenlenmiş olabilir.
@@ -285,7 +303,7 @@ function parseSide(raw) {
     });
     if (m.size >= 5000) break;
   }
-  return { collections: m };
+  return { collections: m, fixes: isObj(raw.fixes) ? cleanFixes(raw.fixes) : null };
 }
 
 function readSide(file) {
@@ -323,6 +341,8 @@ function load(state, raw, side) {
     c.aka = [...new Set([...c.aka, ...s.aka])].slice(0, 8);
   }
   state.collections = list.map(shape);
+  // Düzeltmeler: library.json'da alan yoksa (eski sürüm kaydetmiş) yan dosyadakiler geçerli.
+  if (!(isObj(raw) && Object.hasOwn(raw, 'fixes')) && side && side.fixes) state.fixes = side.fixes;
   fixTree(state.collections);
   ensureUids(state.collections);
   dedupeFlat(state.collections);
@@ -331,5 +351,5 @@ function load(state, raw, side) {
 
 module.exports = {
   SEP, MAX_DEPTH, flatName, fixTree, pathsOf, flatPaths, ensureUids, trackAliases, fromUi, dedupeFlat, tidy,
-  exportEntries, importCollections, toDisk, sideOf, parseSide, readSide, load
+  exportEntries, importCollections, mergeFixes, toDisk, sideOf, parseSide, readSide, load
 };

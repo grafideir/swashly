@@ -108,6 +108,33 @@ function syncCollections(v) {
   return out;
 }
 
+// Aile adı düzeltmeleri (1.5.0): { [taşınabilir anahtar]: { f?: aile, s?: stil, t: zaman } }.
+// Ne aile ne stil kalan kayıt "özgün ada döndür" işaretidir ({ t }); senkronda zamanı yeni olan
+// kazandığı için geri alma başka bilgisayardan geri gelmez. En fazla 20.000 kayıt.
+const MAX_FIXES = 20000;
+function fixEntry(e) {
+  if (!isObj(e) || !Number.isFinite(e.t) || e.t <= 0) return null;
+  const out = {};
+  const f = cleanStr(e.f, 120), s = cleanStr(e.s, 120);
+  if (f) out.f = f;
+  if (s) out.s = s;
+  out.t = Math.floor(Math.min(e.t, Date.now() + 86400000));
+  return out;
+}
+function fixes(v) {
+  const out = {};
+  if (!isObj(v)) return out;
+  let n = 0;
+  for (const [k, e] of Object.entries(v)) {
+    if (FORBIDDEN_KEYS.has(k) || !k || k.length > 1024) continue;
+    const x = fixEntry(e);
+    if (!x) continue;
+    out[k] = x;
+    if (++n >= MAX_FIXES) break;
+  }
+  return out;
+}
+
 function tags(v) {
   const out = {};
   if (!isObj(v)) return out;
@@ -177,9 +204,10 @@ function libraryState(raw, defaults) {
     recent: recent(r.recent),
     collections: collections(r.collections),
     tags: tags(r.tags),
+    fixes: fixes(r.fixes),
     providers: { google: isObj(r.providers) && typeof r.providers.google === 'boolean' ? r.providers.google : defaults.providers.google },
     settings: settings(r.settings, defaults.settings)
   };
 }
 
-module.exports = { cleanStr, strArray, collections, syncCollections, tags, settings, libraryState, isObj, newId, FORBIDDEN_KEYS };
+module.exports = { cleanStr, strArray, collections, syncCollections, fixes, MAX_FIXES, tags, settings, libraryState, isObj, newId, FORBIDDEN_KEYS };
