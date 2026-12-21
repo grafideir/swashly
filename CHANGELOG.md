@@ -5,6 +5,26 @@ oluşturulur; dosya boyutu ve SHA-256 değeri derleme sırasında eklenir. Yeni 
 buraya bir bölüm ekleyin, `package.json` içindeki sürümü güncelleyin, sonra etiketi gönderin
 (ayrıntılar README'nin "Sürüm yayınlama" bölümünde).
 
+## [1.5.0] – Klasör ağacı, alt koleksiyonlar, aile adını düzeltme
+
+### Yenilikler
+- **Klasör ağacı.** Kenar çubuğunda bir kitaplık klasörünün yanındaki oka tıklayınca alt klasörleri açılır. Bir alt klasöre tıklayınca yalnızca o klasördeki ve altındaki fontlar görünür; sayılar alt klasörleri de kapsar. Yalnızca font bulunan klasörler gösterilir ve hangi klasörlerin açık olduğu hatırlanır. Alt klasörün sağ tık menüsünden bütün fontları etkinleştirilebilir, klasör Gezgin'de açılabilir ya da font dosyaları dışa aktarılabilir.
+- **Alt koleksiyonlar.** Bir koleksiyona sağ tıklayıp **Alt koleksiyon ekle…**'yi seçin (en fazla 5 düzey). Üst koleksiyona tıklayınca alt koleksiyonlarındaki fontlar da görünür ve sayılır. Koleksiyonlar sağ tık › **Taşı** ile ya da sürükleyerek başka bir koleksiyonun altına alınır; **Koleksiyonlar** başlığına bırakılan koleksiyon üst düzeye çıkar. Silinen koleksiyonun alt koleksiyonları silinmez, bir üst düzeye çıkar. **Koleksiyona ekle** menüleri alt koleksiyonları yoluyla gösterir (ör. "Müşteri A › Logo").
+- **Aile adını düzeltme.** Yanlış gruplanan bir aileye sağ tıklayıp **Aile adını düzelt…**'i seçin. Yazdığınız ad var olan bir aileyle aynıysa stiller o aileye katılır ve stil adı önerilir ("Roboto Light" ailesinin "Italic" stili "Roboto"ya katılınca "Light Italic" olur). Ayrıntı sayfasının Stiller sekmesinde tek bir stil başka aileye taşınabilir ya da stil adı düzeltilebilir. **Özgün ada döndür** düzeltmeyi geri alır. Düzeltilen ad yalnızca Swashly'de görünür: font dosyasına dokunulmaz; diğer programlar, CSS çıktısı ve belgelerden otomatik etkinleştirme özgün adı kullanır. Arama iki adı da bulur, Bilgi sekmesi özgün adı gösterir. Etiketler aileyle birlikte taşınır; düzeltmeler senkron klasörüyle diğer bilgisayarlara da geçer.
+
+### Eski sürümlerle birlikte kullanım
+- 1.5.0'a güncellemek hiçbir koleksiyonu, favoriyi ya da etiketi değiştirmez.
+- Aynı senkron klasörünü Swashly'nin eski bir sürümüyle kullanan bilgisayarlar alt koleksiyonları "Müşteri A › Logo" gibi düz adlarla görür. Koleksiyonlar çoğalmaz; eski sürümde eklenen fontlar 1.5.0'da doğru alt koleksiyona gelir. Düzeltilmiş aile adları eski sürümde özgün adlarıyla görünür.
+- Aynı bilgisayarda eski bir sürüm (ör. taşınabilir 1.4.0) açılıp kapatılsa da alt koleksiyon düzeni ve düzeltilmiş adlar korunur; yalnızca kenar çubuğunda hangi klasör ve koleksiyonların açık olduğu bilgisi sıfırlanabilir.
+
+Bu sürüm 1.1.x, 1.2.0, 1.3.0 ve 1.4.0 kurulu olanlara uygulama içinden gelir.
+
+### English
+- **Folder tree.** Click the arrow next to a library folder in the sidebar to open its subfolders. Clicking a subfolder shows only the fonts in it and below it; counts include subfolders. Only folders that contain fonts are listed, and Swashly remembers which ones are open. A subfolder's right-click menu can activate all its fonts, open it in Explorer or export its font files.
+- **Subcollections.** Right-click a collection and choose **Add subcollection…** (up to 5 levels). Clicking a parent collection also shows and counts the fonts in its subcollections. Move collections with right-click › **Move to** or by dragging them onto another collection; drop one on the **Collections** heading to make it top level. Deleting a collection moves its subcollections up one level instead of deleting them. **Add to collection** menus show subcollections by path (e.g. "Client A › Logo").
+- **Fix family names.** Right-click a wrongly grouped family and choose **Fix family name…**. If the name matches an existing family, the styles join it and a style name is suggested ("Roboto Light" "Italic" joining "Roboto" becomes "Light Italic"). In the details page's Styles tab you can move a single style to another family or fix its style name. **Restore original name** undoes a fix. Fixed names are shown only in Swashly: font files are never changed, and other programs, CSS output and document auto-activation keep using the original names. Search finds both names, and the Info tab shows the original ones. Tags move with the family, and fixes travel to your other computers through the sync folder.
+- **Older versions.** Upgrading changes no collection, favorite or tag. Computers on an older Swashly sharing the same sync folder see subcollections as flat names like "Client A › Logo"; nothing is duplicated, and fonts added there arrive in the right subcollection. Running an older version on the same computer keeps your subcollections and fixed names; only the open/closed state of sidebar trees may reset.
+
 ## [1.4.0] – OpenType, Şelale, canlı klasörler, başlangıç
 
 ### Yenilikler

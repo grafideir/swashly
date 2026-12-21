@@ -510,5 +510,8 @@ export const EN = {
   'Yeni fontlar otomatik etkinleşir': 'New fonts are activated automatically',
   '{n} yeni font etkinleştirildi': v => pl(v.n, '1 new font activated', '{n} new fonts activated'),
   '• Ayrıntı sayfasında bir stile çift tıklayınca o stilin Şelale görünümü açılır.': '• On the details page, double-click a style to open its waterfall.',
-  '• Bir klasöre sağ tıklayıp “Yeni fontları otomatik etkinleştir”i açarsanız o klasöre sonradan gelen fontlar kendiliğinden etkinleşir.': '• Right-click a folder and turn on “Activate new fonts automatically” to activate fonts added to it later.'
+  '• Bir klasöre sağ tıklayıp “Yeni fontları otomatik etkinleştir”i açarsanız o klasöre sonradan gelen fontlar kendiliğinden etkinleşir.': '• Right-click a folder and turn on “Activate new fonts automatically” to activate fonts added to it later.',
+  '• Klasörün yanındaki oka tıklayınca alt klasörleri açılır; alt klasöre tıklayınca yalnızca oradaki fontlar görünür.': '• Click the arrow next to a folder to open its subfolders; click a subfolder to see only the fonts in it.',
+  '• Bir koleksiyona sağ tıklayıp “Alt koleksiyon ekle…” ile iç içe koleksiyonlar oluşturun; koleksiyonları sürükleyerek de taşıyabilirsiniz.': '• Right-click a collection and choose “Add subcollection…” to nest collections; you can also drag collections to move them.',
+  '• Yanlış gruplanan bir aileye sağ tıklayıp “Aile adını düzelt…”i seçin. Düzeltilen ad yalnızca Swashly’de görünür; diğer programlar fontu özgün adıyla görür.': '• Right-click a wrongly grouped family and choose “Fix family name…”. The fixed name is shown only in Swashly; other programs still see the font under its original name.'
 };

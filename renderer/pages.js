@@ -912,7 +912,10 @@ export function showHelp() {
   const tips = ['• Fontun sağındaki anahtar: etkinleştir / devre dışı bırak (kurulum yapmadan).', '• Fontları sürükleyip kenar çubuğundaki koleksiyonlara, favorilere veya etiketlere bırakabilirsiniz.',
     '• Birden çok aileyi seçip “Karşılaştır” ile aynı metinle yan yana görebilirsiniz.', '• Koleksiyon adına çift tıklayarak yeniden adlandırın; sağ tık ile dışa aktarma, CSS ve yazdırma seçenekleri.',
     '• Klasörleri veya font dosyalarını pencereye sürükleyerek kitaplığa ekleyin.', '• Ayrıntı sayfasında bir stile çift tıklayınca o stilin Şelale görünümü açılır.',
-    '• Bir klasöre sağ tıklayıp “Yeni fontları otomatik etkinleştir”i açarsanız o klasöre sonradan gelen fontlar kendiliğinden etkinleşir.'];
+    '• Bir klasöre sağ tıklayıp “Yeni fontları otomatik etkinleştir”i açarsanız o klasöre sonradan gelen fontlar kendiliğinden etkinleşir.',
+    '• Klasörün yanındaki oka tıklayınca alt klasörleri açılır; alt klasöre tıklayınca yalnızca oradaki fontlar görünür.',
+    '• Bir koleksiyona sağ tıklayıp “Alt koleksiyon ekle…” ile iç içe koleksiyonlar oluşturun; koleksiyonları sürükleyerek de taşıyabilirsiniz.',
+    '• Yanlış gruplanan bir aileye sağ tıklayıp “Aile adını düzelt…”i seçin. Düzeltilen ad yalnızca Swashly’de görünür; diğer programlar fontu özgün adıyla görür.'];
   openModal(`<h2>${t('Kısayollar ve ipuçları')}</h2><table>${k.map(([a, b]) => `<tr><td>${esc(t(a))}</td><td>${t(b).split(' / ').map(x => `<kbd>${esc(x)}</kbd>`).join(' / ')}</td></tr>`).join('')}</table>
     <p class="lead" style="margin-top:16px">${tips.map(x => esc(t(x))).join('<br>')}</p>
     <div class="foot"><button class="btn primary" id="helpOk">${t('Tamam')}</button></div>`, m => { $('#helpOk', m).onclick = closeModal; });

@@ -32,6 +32,9 @@ Ayarlar ve kitaplık bilgisi `%APPDATA%\Swashly` klasöründe tutulur (uygulaman
 
 - **Kurulumsuz aktivasyon** — `AddFontResourceEx` ile oturum boyunca tüm programlara açılır. Bilgisayar yeniden başlatıldığında fontlar, uygulama açılınca tekrar etkinleşir.
 - **Kitaplık** — Tümü, Son kullanılanlar, Favoriler, Aktif, Pasif; koleksiyonlar, klasörler, etiketler; sürükle-bırak.
+- **Klasör ağacı** — kitaplık klasörlerinin alt klasörleri kenar çubuğunda açılır; alt klasöre tıklayınca yalnızca oradaki fontlar görünür.
+- **Alt koleksiyonlar** — koleksiyonlar 5 düzeye kadar iç içe; üst koleksiyon alttakilerin fontlarını da gösterir; menüyle ya da sürükleyerek taşıma. Eski sürümlerle aynı senkron klasöründe sorunsuz çalışır.
+- **Aile adını düzeltme** — yanlış gruplanan ailelerin ve stillerin adı yalnızca Swashly içinde düzeltilir; font dosyasına dokunulmaz, CSS ve diğer programlar özgün adı kullanır.
 - **Google Fonts** — ~1960 aile / ~8000 stil; etkinleştirilen fontlar indirilip önbelleğe alınır.
 - **Önizleme** — liste / ızgara, 8–200 px, satır aralığı, hizalama, metin ve arka plan rengi, ters renk, hazır metinler (Türkçe pangram dahil).
 - **Şelale** — aynı metni 120 px'ten 10 px'e kadar 13 boyutta alt alta gösterir; stile çift tıklayınca açılır.
@@ -42,7 +45,7 @@ Ayarlar ve kitaplık bilgisi `%APPDATA%\Swashly` klasöründe tutulur (uygulaman
 - **Glifler ve glif arama** — Unicode blokları, karakter / U+ kodu ile arama, kopyalama; belirli karakterleri (ör. ğ ş İ ₺) içeren fontları bulma.
 - **Lisans bilgisi** — font dosyasındaki lisans metni ve adresi, gömme izni (fsType), telif, sürüm, Türkçe desteği.
 - **CSS dışa aktarma**, **koleksiyon dışa aktarma**, **yazdırma / PDF örnek sayfası**.
-- **Koleksiyon senkronizasyonu** — OneDrive / Google Drive / Dropbox klasörü üzerinden bilgisayarlar arasında.
+- **Koleksiyon senkronizasyonu** — koleksiyonlar, favoriler, etiketler ve aile adı düzeltmeleri OneDrive / Google Drive / Dropbox klasörü üzerinden bilgisayarlar arasında.
 - **Otomatik aktivasyon** — PSD, AI, PDF, SVG, IDML, HTML, CSS… belgelerindeki fontları bulup etkinleştirir; izleme klasörü.
 - **Canlı klasörler** — kitaplık klasörlerine eklenen ya da silinen fontlar yeniden taramadan listeye yansır. İsteğe bağlı **otomatik etkinleştirme klasörü**: sonradan gelen fontlar kendiliğinden etkinleşir (senkron klasöründe kapalı).
 - **Renk temaları** — Sistem (Windows açık / koyu moduna uyar), Koyu, Açık, Gece mavisi, Nord, Gül, Orman, Kâğıt.
@@ -85,8 +88,10 @@ node test/run.js crash   # adında "crash"/"çökme" geçen testler; --verbose i
 | `hostile-fonts.test.js` | XSS içeren adlar, yön değiştirme karakterleri, bozuk/rastgele/boş dosyalar, TTC bombası |
 | `sync.test.js` | Kötü niyetli senkron dosyası, prototip kirletme, çoğalan koleksiyonlar |
 | `features.test.js` | İngilizce arayüzde Türkçe metin kalmaması, çeviri sözlüğünün eksiksizliği, dil ayarı, değişken font eksenleri, karşılaştırma, sistem tepsisi |
+| `organize.test.js` | Klasör ağacı, alt koleksiyonlar, 1.4.0 kitaplığı ve senkron dosyasıyla uyum, eski sürüm açılıp kapatılınca düzenin geri gelmesi, bozuk ağaçlar |
+| `familyfix.test.js` | Aile adını düzeltme: kayıt, senkron, eski sürüm, yeniden adlandırma, aileye katılma, stil önerisi, etiketler, CSS ve belgelerde özgün ad |
 | `crash.test.js` | Bozuk, yanlış biçimli, salt okunur ayar ve önbellek dosyalarıyla açılış (8 durum) |
-| `stress.test.js` | 120 font toplu etkinleştirme, 40 eşzamanlı istek, 300 MB belge, arama/kaydırma/glif araması |
+| `stress.test.js` | 120 font toplu etkinleştirme, 40 eşzamanlı istek, 300 MB belge, arama/kaydırma/glif araması, 10.000 font / 1.000 alt klasör ve 1.000 koleksiyonluk kenar çubuğu |
 
 Testler etkinleştirdikleri fontları sonunda Windows'tan kaldırır ve geçici klasörleri siler. Temel paket panoya bir kez "GFL test" yazar. Yoğun kullanım testleri ~300 MB geçici dosya yazar ve Windows'un font ekleme hızı nedeniyle birkaç dakika sürer.
 

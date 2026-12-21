@@ -1,7 +1,7 @@
 {
   "name": "swashly",
   "productName": "Swashly",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Open-source font manager for Windows: activate fonts without installing, Google Fonts, collections, glyphs.",
   "main": "main.js",
   "scripts": {
