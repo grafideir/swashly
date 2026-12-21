@@ -3,7 +3,9 @@ import { $, $$, esc, toast, progress, openMenu, menuAt, closeMenu, openPopover, 
 import { S, api, loadSnapshot, replaceFonts, setFolderAuto, onChange, emit, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection,
   removeFromCollection, renameCollection, deleteCollection, tagsOf, allTags, renameTag, visibleFamilies, countFor, saveSettings,
   defaultSuper, superActive, save, syncSets, folderTree, treeNode, isOpenKey, setOpenKey,
-  MAX_DEPTH, collectionTree, collectionChoices, collectionUnions, colDepth, moveTargets, moveCollection, canMoveCollection, inSubcollections } from './state.js';
+  MAX_DEPTH, collectionTree, collectionChoices, collectionUnions, colDepth, moveTargets, moveCollection, canMoveCollection, inSubcollections,
+  canFixFamily, revertFixes } from './state.js';
+import { openFamilyFix } from './familyfix.js';
 import { requestFace, setWanted, onFaceState } from './fontload.js';
 import * as pages from './pages.js';
 import { initUpdates } from './update.js';
@@ -836,6 +838,9 @@ export function itemMenu(key, x, y) {
       const v = await prompt(t('Etiket(ler) — virgülle ayırın'));
       if (v) { for (const f of fams) { S.st.tags[f.fam.key] = [...new Set([...tagsOf(f.fam.key), ...v.split(',').map(x => x.trim()).filter(Boolean)])]; } save('tags'); emit('data'); }
     } },
+    // Ad yalnızca Swashly'de düzeltilir; font dosyasına dokunulmaz.
+    !many && canFixFamily(fam) ? { label: t('Aile adını düzelt…'), action: () => openFamilyFix({ fam, done: pages.onFixed }) } : null,
+    fams.some(x => x.fam.fixed) ? { label: t('Özgün ada döndür'), action: () => pages.onFixed(revertFixes(fams.flatMap(x => x.fam.styles))) } : null,
     { sep: true },
     !many ? { label: t('Ayrıntılar ve glifler'), icon: 'info', action: () => pages.openDetail(key, fams[0].styles) } : null,
     many ? { label: t('Karşılaştır'), icon: 'compare', action: () => pages.openCompare(fams) } : null,

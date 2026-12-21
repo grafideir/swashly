@@ -1,7 +1,9 @@
 // Detay, karşılaştırma, glif, otomatik aktivasyon ve ayarlar sayfaları; CSS, yazdırma.
 import { icons, hydrateIcons } from './icons.js';
 import { $, $$, esc, toast, openMenu, menuAt, openModal, closeModal, prompt, copyText, confirmDialog } from './ui.js';
-import { S, api, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection, collectionChoices, tagsOf, setTags, saveSettings, emit, syncSets, setFolderAuto } from './state.js';
+import { S, api, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection, collectionChoices, tagsOf, setTags, saveSettings, emit, syncSets, setFolderAuto,
+  canFixFamily, origFamily, origStyle, renameStyle, revertFixes } from './state.js';
+import { openFamilyFix } from './familyfix.js';
 import { ensureFace, requestFace } from './fontload.js';
 import { updateStatusText } from './update.js';
 import { t, LOCALE } from './i18n.js';
@@ -77,6 +79,21 @@ export function onStateChange(what) {
   if (currentPage === 'settings' && what === 'data') renderSettings();
 }
 
+// Aile adı düzeltmesinden sonra: ayrıntı sayfasındaki aile artık yoksa (adı değişti, başka aileye
+// katıldı) yeni ailesine geçilir; karşılaştırmadan kalkan aileler çıkarılır.
+export function onFixed(key) {
+  if (currentPage === 'detail' && detail) {
+    const fam = S.famByKey.get(detail.key);
+    if (fam) { detail.sig = famSig(fam); renderDetail(); }
+    else if (key && S.famByKey.has(key)) openDetail(key);
+    else ctx.showFontsPage();
+  }
+  if (currentPage === 'compare' && cmp) {
+    cmp.keys = cmp.keys.filter(k => S.famByKey.has(k));
+    if (cmp.keys.length) renderCompare(); else ctx.showFontsPage();
+  }
+}
+
 export function onPreviewChange() {
   if (currentPage !== 'detail' || !detail) return;
   // Şelale yeniden çizilmez: metin kutusundaki imleç kaybolmasın, yalnızca satırlar güncellenir.
@@ -145,6 +162,9 @@ function renderDetailHead() {
     { label: t('Dosyaları dışa aktar…'), icon: 'download', action: () => api.exportFonts(ids, fam.family).then(r => r && toast(t('{n} dosya dışa aktarıldı', { n: r.count }))) },
     { label: t('Yazdır / PDF'), icon: 'print', action: () => printSpecimen([{ fam, styles: fam.styles }], fam.family) },
     { label: fam.source === 'google' ? t('Google Fonts’ta aç / dosyayı göster') : t('Dosyayı Gezgin’de göster'), icon: 'folder', action: () => api.showInFolder(fam.rep.id) },
+    canFixFamily(fam) ? { sep: true } : null,
+    canFixFamily(fam) ? { label: t('Aile adını düzelt…'), action: () => openFamilyFix({ fam, done: onFixed }) } : null,
+    fam.fixed ? { label: t('Özgün ada döndür'), action: () => onFixed(revertFixes(fam.styles)) } : null,
     fam.source === 'google' ? { label: t('Google Fonts sayfası'), icon: 'info', action: () => api.openUrl('https://fonts.google.com/specimen/' + fam.family.replace(/ /g, '+')) } : null
   ]);
 }
@@ -200,7 +220,11 @@ function renderStyles(body) {
       { label: S.favSet.has(f.id) ? t('Favorilerden çıkar') : t('Favorilere ekle'), action: () => toggleFavorite([f]) },
       { label: t('Koleksiyona ekle'), submenu: collectionChoices().map(c => ({ label: c.label, action: () => addToCollection(c.id, [f.id]) })).concat([{ label: t('Yeni koleksiyon…'), action: async () => { const n = await prompt(t('Yeni koleksiyon adı')); if (n) newCollection(n, [f.id]); } }]) },
       { label: t('Glifleri göster'), action: () => { if (!detail) return; detail.styleId = f.id; detail.tab = 'glyphs'; renderDetail(); } },
-      { label: t('Dosyayı göster'), action: () => api.showInFolder(f.id) }
+      { label: t('Dosyayı göster'), action: () => api.showInFolder(f.id) },
+      ...(canFixFamily(fam) ? [{ sep: true },
+        { label: t('Başka aileye taşı…'), action: () => openFamilyFix({ fam, font: f, done: onFixed }) },
+        { label: t('Stil adını düzelt…'), action: async () => { const n = await prompt(t('Stil adı'), f.style); if (n) onFixed(renameStyle(f, n)); } },
+        f.fixed ? { label: t('Özgün ada döndür'), action: () => onFixed(revertFixes([f])) } : null] : [])
     ], e.clientX, e.clientY);
   };
 }
@@ -254,7 +278,7 @@ async function renderAxes(body) {
     apply();
   };
   $('#axReset').onclick = () => { if (!detail) return; detail.axes = null; renderAxes(body); };
-  $('#axCopy').onclick = () => copyText(`font-family: '${fam.family.replace(/'/g, "\\'")}';\nfont-variation-settings: ${variationCss(values)};`, t('CSS panoya kopyalandı'));
+  $('#axCopy').onclick = () => copyText(`font-family: '${origFamily(S.byId.get(d.id) || fam.rep).replace(/'/g, "\\'")}';\nfont-variation-settings: ${variationCss(values)};`, t('CSS panoya kopyalandı'));
   apply();
 }
 
@@ -316,7 +340,7 @@ async function renderOpenType(body) {
   $('#otReset').onclick = () => { if (!detail) return; detail.ot = null; renderOpenType(body); };
   $('#otCopy').onclick = () => {
     const vars = appliedSettings(d.id).variations;
-    copyText(`font-family: '${fam.family.replace(/'/g, "\\'")}';\nfont-feature-settings: ${featureSettingsCss(on)};${vars ? `\nfont-variation-settings: ${vars};` : ''}`, t('CSS panoya kopyalandı'));
+    copyText(`font-family: '${origFamily(S.byId.get(d.id) || fam.rep).replace(/'/g, "\\'")}';\nfont-feature-settings: ${featureSettingsCss(on)};${vars ? `\nfont-variation-settings: ${vars};` : ''}`, t('CSS panoya kopyalandı'));
   };
   apply();
 }
@@ -478,10 +502,13 @@ async function renderInfo(body) {
   const rows = [];
   const add = (k, v) => { if (v !== undefined && v !== null && v !== '') rows.push(`<dt>${esc(t(k))}</dt><dd>${v}</dd>`); };
   add('Aile', esc(fam.family));
+  // Düzeltilmiş adlar yalnızca Swashly'de: diğer programların gördüğü özgün adlar da gösterilir.
+  if (fam.fixed) add('Özgün aile adı', esc([...new Set(fam.styles.map(origFamily))].join(', ')));
   add('Kaynak', fam.source === 'google' ? 'Google Fonts' : esc(t('Yerel klasör')));
   add('Kategori', esc(fam.category));
   add('Tasarımcı', esc(fam.designer));
   add('Stiller', fam.styles.map(s => esc(s.style)).join(', '));
+  if (fam.styles.some(s => origStyle(s) !== s.style)) add('Özgün stil adları', fam.styles.map(s => esc(origStyle(s))).join(', '));
   if (fam.source === 'google') {
     add('Eklenme tarihi', esc(fam.dateAdded));
     add('Popülerlik sırası', fam.popularity ? '#' + fam.popularity : '');
@@ -569,10 +596,15 @@ export function cssFor(fams) {
   for (const x of local) {
     for (const s of x.styles) {
       const url = cssUrl('file:///' + s.path.replace(/\\/g, '/'));
-      faces += `@font-face {\n  font-family: ${cssStr(x.fam.family)};\n  src: local(${cssStr(s.fullName)}), url('${url}') format('${s.format === 'OTF' ? 'opentype' : 'truetype'}');\n  font-weight: ${s.weight};\n  font-style: ${s.italic ? 'italic' : 'normal'};\n  font-display: swap;\n}\n`;
+      faces += `@font-face {\n  font-family: ${cssStr(origFamily(s))};\n  src: local(${cssStr(s.fullName)}), url('${url}') format('${s.format === 'OTF' ? 'opentype' : 'truetype'}');\n  font-weight: ${s.weight};\n  font-style: ${s.italic ? 'italic' : 'normal'};\n  font-display: swap;\n}\n`;
     }
   }
-  for (const x of fams) usage += `.${x.fam.family.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'font'} {\n  font-family: ${cssStr(x.fam.family)}, ${fallbackFor(x.fam.category)};\n}\n`;
+  // Yerel fontlarda özgün aile adı (Windows ve diğer programlar fontu o adla tanır); düzeltilmiş
+  // bir aile birden çok özgün aileden oluşuyorsa her biri için ayrı kural.
+  for (const x of fams) {
+    const list = x.fam.source === 'google' ? [x.fam.family] : [...new Set(x.styles.map(origFamily))];
+    for (const name of list) usage += `.${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'font'} {\n  font-family: ${cssStr(name)}, ${fallbackFor(x.fam.category)};\n}\n`;
+  }
   return { link, imp, faces, usage, all: [imp, faces, usage].filter(Boolean).join('\n\n') };
 }
 
@@ -584,7 +616,7 @@ function renderCssTab(body) {
   body.innerHTML = block('HTML &lt;link&gt;', c.link, 'link') + block('CSS @import', c.imp, 'imp') + block('@font-face', c.faces, 'faces') + block(t('Kullanım'), c.usage, 'usage') +
     `<button class="btn primary" id="cssSave">${icons.download}${t('.css olarak kaydet')}</button>`;
   $$('[data-copyid]', body).forEach(b => b.onclick = () => copyText(codes[b.dataset.copyid]));
-  $('#cssSave').onclick = () => api.exportCss(c.all, fam.family.replace(/\s+/g, '-').toLowerCase()).then(p => p && toast(t('Kaydedildi: {path}', { path: p })));
+  $('#cssSave').onclick = () => api.exportCss(c.all, origFamily(fam.rep).replace(/\s+/g, '-').toLowerCase()).then(p => p && toast(t('Kaydedildi: {path}', { path: p })));
 }
 
 export function copyCss(fams) { copyText(cssFor(fams).all, t('CSS panoya kopyalandı')); }

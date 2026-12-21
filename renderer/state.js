@@ -60,14 +60,19 @@ export function replaceFonts(fonts) {
   const roots = new Map((S.st?.folders || []).map(f => [f.id, f.path]));
   const map = new Map();
   for (const f of S.fonts) {
-    if (f.source === 'local' && f.relParts === undefined) setRel(f, roots.get(f.folderId));
+    if (f.source === 'local') {
+      if (f.relParts === undefined) setRel(f, roots.get(f.folderId));
+      applyFix(f);
+    }
     const k = famKey(f);
     let fam = map.get(k);
     if (!fam) {
-      fam = { key: k, family: f.family, source: f.source, styles: [], category: f.category || '', designer: f.designer || '', popularity: f.popularity, dateAdded: f.dateAdded, subsets: f.subsets || [], variable: false, mono: false, formats: new Set() };
+      fam = { key: k, family: f.family, source: f.source, styles: [], category: f.category || '', designer: f.designer || '', popularity: f.popularity, dateAdded: f.dateAdded, subsets: f.subsets || [], variable: false, mono: false, formats: new Set(), fixed: false, onames: new Set() };
       map.set(k, fam);
     }
     fam.styles.push(f);
+    if (f.fixed) fam.fixed = true;
+    if (f.ofamily && f.ofamily !== f.family) fam.onames.add(f.ofamily);
     fam.formats.add(f.format);
     if (f.variable) fam.variable = true;
     if (f.monospace) fam.mono = true;
@@ -79,6 +84,7 @@ export function replaceFonts(fonts) {
     fam.rep = fam.styles.find(s => !s.italic && (s.weight === 400 || /^(regular|normal|book|roman)$/i.test(s.style))) || fam.styles.find(s => !s.italic) || fam.styles[0];
     fam.format = [...fam.formats].join('/');
     fam.lower = fam.family.toLowerCase();
+    fam.olower = [...fam.onames].join('\n').toLowerCase(); // arama özgün adları da bulur
     fam.hasItalic = fam.styles.some(s => s.italic);
   }
   S.famByKey = map;
@@ -90,6 +96,122 @@ export function syncSets() {
   S.activeSet = new Set(S.st.active);
   S.favSet = new Set(S.st.favorites);
   S.recentSet = new Set(S.st.recent.map(r => r.id));
+}
+
+// ---------- Aile adı düzeltmeleri ----------
+// Yalnızca Swashly'de görünür: yerel yüzün özgün adları ofamily / ostyle'da kalır, görünen
+// family / style düzeltmeden gelir. Font dosyasına, ana süreçteki dizine (belgeden otomatik
+// etkinleştirme) ve CSS'e özgün adlar gider. Düzeltme fontun taşınabilir anahtarına bağlıdır.
+export const fixKey = f => (f.psName || f.fullName) ? 'p:' + (f.psName || f.fullName) : null;
+export const origFamily = f => f.ofamily || f.family;
+export const origStyle = f => f.ostyle || f.style;
+export const canFixFamily = fam => !!fam && fam.source === 'local';
+// Ana süreçteki temizlikle aynı: denetim ve yön karakterleri atılır, en fazla 120 karakter.
+export const cleanName = v => String(v || '').replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 120);
+
+function applyFix(f) {
+  if (f.ofamily === undefined) { f.ofamily = f.family; f.ostyle = f.style; }
+  const k = fixKey(f);
+  const x = k && S.st && S.st.fixes ? S.st.fixes[k] : null;
+  f.family = (x && x.f) || f.ofamily;
+  f.style = (x && x.s) || f.ostyle;
+  f.fixed = f.family !== f.ofamily || f.style !== f.ostyle;
+}
+
+// Yerel aile adlarının yazılışı (büyük/küçük harf fark etmez): "ara" yazılınca "Ara"ya katılır.
+export function localFamilyNamed(name) {
+  const low = name.toLowerCase();
+  for (const fam of S.families) if (fam.source === 'local' && fam.lower === low) return fam;
+  return null;
+}
+
+// changes: [{ font, family, style }] — istenen görünen adlar. Özgün adla aynıysa düzeltme kalkar
+// ("özgün ada döndür" işareti yazılır: senkronda eski düzeltme geri gelmesin).
+function writeFixes(changes) {
+  const now = Date.now();
+  const fixes = { ...(S.st.fixes || {}) };
+  for (const { font, family, style } of changes) {
+    const k = fixKey(font);
+    if (!k || font.source !== 'local') continue;
+    const e = {};
+    if (family && family !== font.ofamily) e.f = family;
+    if (style && style !== font.ostyle) e.s = style;
+    e.t = now;
+    fixes[k] = e;
+  }
+  S.st.fixes = fixes;
+}
+
+function moveTags(from, to) {
+  if (from === to || !S.st.tags[from]) return;
+  S.st.tags[to] = [...new Set([...(S.st.tags[to] || []), ...S.st.tags[from]])];
+  delete S.st.tags[from];
+}
+
+function afterFixes(tagsChanged) {
+  replaceFonts(S.fonts);
+  for (const k of [...S.selection]) if (!S.famByKey.has(k)) S.selection.delete(k);
+  save('fixes');
+  if (tagsChanged) save('tags');
+  emit('data');
+}
+
+// Bir ailenin bütün stillerini yeni aile adına taşır (yeniden adlandırma ya da katılma).
+// styleNames: { stil kimliği: yeni stil adı } (katılırken önerilen/düzeltilen adlar). Etiketler
+// yeni aileye taşınır, katılmada birleşir. Yeni ailenin anahtarını döndürür.
+export function fixFamily(fam, family, styleNames = {}) {
+  family = cleanName(family);
+  if (!canFixFamily(fam) || !family) return null;
+  const target = localFamilyNamed(family);
+  if (target && target !== fam) family = target.family;
+  const to = 'local|' + family;
+  writeFixes(fam.styles.map(s => ({ font: s, family, style: cleanName(styleNames[s.id]) || s.style })));
+  const had = !!S.st.tags[fam.key];
+  moveTags(fam.key, to);
+  afterFixes(had);
+  return to;
+}
+
+// Tek stil başka aileye (ya da yeni bir aileye). Aile kısmen taşındığı için etiketlere dokunulmaz;
+// ailenin son stiliyse aile tümüyle taşınmış sayılır ve etiketler de gider.
+export function moveStyle(font, family, style) {
+  family = cleanName(family);
+  const fam = S.famByKey.get(famKey(font));
+  if (!fam || !canFixFamily(fam) || !family) return null;
+  if (fam.styles.length === 1) return fixFamily(fam, family, { [font.id]: style });
+  const target = localFamilyNamed(family);
+  if (target) family = target.family;
+  writeFixes([{ font, family, style: cleanName(style) || font.style }]);
+  afterFixes(false);
+  return 'local|' + family;
+}
+
+export function renameStyle(font, style) {
+  style = cleanName(style);
+  if (!style || font.source !== 'local') return null;
+  writeFixes([{ font, family: font.family, style }]);
+  afterFixes(false);
+  return famKey(font);
+}
+
+// Özgün ada döndür: yeniden ortaya çıkan aileler düzeltilmiş ailenin etiketlerini alır (zaten var
+// olan aileninkine dokunulmaz); düzeltilmiş aile artık yoksa onun etiket kaydı silinir.
+export function revertFixes(fonts) {
+  fonts = fonts.filter(f => f.source === 'local' && f.fixed);
+  if (!fonts.length) return null;
+  const fromKeys = new Set(fonts.map(famKey));
+  const back = new Set(fonts.map(f => 'local|' + f.ofamily).filter(k => !S.famByKey.has(k)));
+  writeFixes(fonts.map(f => ({ font: f, family: f.ofamily, style: f.ostyle })));
+  let tagsChanged = false;
+  for (const from of fromKeys) {
+    const tags = S.st.tags[from];
+    if (!tags) continue;
+    for (const to of back) if (to !== from) { S.st.tags[to] = [...new Set([...(S.st.tags[to] || []), ...tags])]; tagsChanged = true; }
+  }
+  replaceFonts(S.fonts);
+  for (const from of fromKeys) if (S.st.tags[from] && !S.famByKey.has(from)) { delete S.st.tags[from]; tagsChanged = true; }
+  afterFixes(tagsChanged);
+  return 'local|' + fonts[0].ofamily;
 }
 
 // ---------- Klasör ağacı ----------
@@ -153,7 +275,7 @@ export function saveSettings() { saveSettingsLater(); }
 const syncLater = debounce(() => { if (S.st.settings.syncFolder) api.syncExport(); }, 1500);
 export function save(key) {
   api.set(key, S.st[key]);
-  if (['collections', 'favorites', 'tags'].includes(key)) syncLater();
+  if (['collections', 'favorites', 'tags', 'fixes'].includes(key)) syncLater();
 }
 
 // ---------- Aktivasyon ----------
@@ -465,7 +587,7 @@ export function visibleFamilies() {
     if (tagView && !tagsOf(fam.key).includes(tagView)) continue;
     if (q) {
       const tags = tagsOf(fam.key);
-      if (!(fam.lower.includes(q) || fam.designer.toLowerCase().includes(q) || fam.category.toLowerCase().includes(q) || tags.some(t => t.toLowerCase().includes(q)))) continue;
+      if (!(fam.lower.includes(q) || fam.olower.includes(q) || fam.designer.toLowerCase().includes(q) || fam.category.toLowerCase().includes(q) || tags.some(t => t.toLowerCase().includes(q)))) continue;
     }
     if (useSuper && !superMatch(fam)) continue;
     const styles = pred ? fam.styles.filter(pred) : fam.styles;
