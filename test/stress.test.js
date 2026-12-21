@@ -1,11 +1,97 @@
 // Yoğun kullanım testleri (npm run test:stress). Yavaştır: Windows her font ekleme/kaldırma
 // işlemini sırayla yapar (~0,5 sn/font), büyük belge testi geçici klasöre ~300 MB yazar.
+const fs = require('fs');
 const path = require('path');
 const { uniqueFonts, bigDocument } = require('./fixtures');
 
 const BULK = +(process.env.GFL_STRESS_FONTS || 120);
 
+// Büyük kitaplık: 10 × 10 × 10 = 1000 yaprak klasör (toplam 1110 klasör), her birinde 10 dosya.
+// Dosyalar gerçek font değildir; tarama önbelleği önceden yazıldığı için hiçbiri ayrıştırılmaz.
+function bigLibrary(root, cachePath) {
+  const cache = {};
+  let n = 0;
+  for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) for (let k = 0; k < 10; k++) {
+    const dir = path.join(root, 'Grup ' + i, 'Alt ' + j, 'Klasör ' + k);
+    fs.mkdirSync(dir, { recursive: true });
+    for (let x = 0; x < 10; x++) {
+      const file = path.join(dir, `f${x}.ttf`);
+      fs.writeFileSync(file, 'x');
+      const st = fs.statSync(file);
+      const fam = 'Big' + String(n++).padStart(5, '0');
+      cache[file] = { m: st.mtimeMs, s: st.size, faces: [{ id: 'l:' + file + '#0', source: 'local', path: file, index: 0, family: fam, style: 'Regular', fullName: fam + ' Regular', psName: fam + '-Regular', weight: 400, italic: false, format: 'TTF', collection: false, variable: false, axes: [], monospace: false, category: '', designer: '', glyphs: 0 }] };
+    }
+  }
+  fs.writeFileSync(cachePath, JSON.stringify(cache));
+  return n;
+}
+
 module.exports = [
+  {
+    name: 'yoğun: 10.000 font / 1.000 alt klasör kenar çubuğu',
+    group: 'stress',
+    timeout: 300,
+    prepare(ctx) {
+      const root = path.resolve(ctx.dir, 'big');
+      fs.mkdirSync(ctx.userData, { recursive: true });
+      const n = bigLibrary(root, path.join(ctx.userData, 'scan-cache.json'));
+      ctx.writeLibrary({ folders: [{ id: 'f1', path: root }] });
+      return { n };
+    },
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          const st = await import('./state.js');
+          const app = await import('./app.js');
+          await h.until(() => st.S.fonts.length === v.n, 60000);
+          const time = fn => { const t = performance.now(); fn(); return performance.now() - t; };
+          const avg = (fn, k = 5) => { let s = 0; for (let i = 0; i < k; i++) s += time(fn); return s / k; };
+          const closed = avg(() => app.renderSidebar());
+          // Ağacın tamamını aç.
+          const open = {};
+          const walk = (node, fid) => { open['f:' + fid + '|' + node.key] = true; for (const c of node.children.values()) walk(c, fid); };
+          for (const [fid, node] of st.folderTree()) walk(node, fid);
+          st.S.st.settings.open = open;
+          const opened = avg(() => app.renderSidebar());
+          const items = document.querySelectorAll('#foldersNav .side-item').length;
+          // Bir yaprak klasörü seçip etkinlik değişince kenar çubuğunu yeniden çizme.
+          const leaf = [...document.querySelectorAll('#foldersNav .side-item')].pop();
+          leaf.click();
+          const leafRows = st.visibleFamilies().length;
+          const toggled = avg(() => st.emit('active'));
+          // Arama kutusuna yazma: her tuşta olay işleme süresi ve listenin yeniden kurulması.
+          const search = document.getElementById('search');
+          const tick = h.ticker();
+          let maxKey = 0;
+          const t0 = performance.now();
+          for (const q of ['b', 'bi', 'big', 'big0', 'big00', 'big001', 'big0012', 'big00', 'big', '']) {
+            const t = performance.now();
+            search.value = q;
+            search.dispatchEvent(new Event('input'));
+            maxKey = Math.max(maxKey, performance.now() - t);
+            await h.sleep(120);
+          }
+          const sec = (performance.now() - t0) / 1000;
+          const ticks = tick.stop();
+          const layout = avg(() => app.layoutList(true), 3);
+          return { fonts: st.S.fonts.length, closed, opened, items, leafRows, toggled, maxKey, ticks, sec, layout };
+        }
+      }
+    ],
+    check(r, t) {
+      const a = t.step(r, 0, 'büyük kitaplık');
+      t.equal(a.fonts, 10000, '10.000 font yüklendi');
+      t.equal(a.items, 1111, 'tüm ağaç açıkken 1 kök + 1110 alt klasör');
+      t.equal(a.leafRows, 10, 'yaprak klasör 10 fontu süzüyor');
+      t.ok(a.closed < 60, `kapalı ağaç çizimi ${(a.closed || 0).toFixed(1)} ms`);
+      t.ok(a.opened < 300, `açık ağaç (1111 öğe) çizimi ${(a.opened || 0).toFixed(1)} ms`);
+      t.ok(a.toggled < 400, `etkinlik değişince yeniden çizim ${(a.toggled || 0).toFixed(1)} ms`);
+      t.ok(a.maxKey < 50, `arama kutusunda tuş başına en fazla ${(a.maxKey || 0).toFixed(1)} ms`);
+      t.ok(a.layout < 300, `aramalı liste kurulumu ${(a.layout || 0).toFixed(1)} ms`);
+      t.ok(a.ticks >= a.sec * 10 * 0.5, `yazarken arayüz donmadı (${a.ticks} zamanlayıcı / ${(a.sec || 0).toFixed(1)} sn)`);
+    }
+  },
   {
     name: `yoğun: ${BULK} fontu toplu etkinleştirme`,
     group: 'stress',

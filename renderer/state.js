@@ -57,8 +57,10 @@ export function loadSnapshot(snap) {
 export function replaceFonts(fonts) {
   S.fonts = fonts;
   S.byId = new Map(S.fonts.map(f => [f.id, f]));
+  const roots = new Map((S.st?.folders || []).map(f => [f.id, f.path]));
   const map = new Map();
   for (const f of S.fonts) {
+    if (f.source === 'local' && f.relParts === undefined) setRel(f, roots.get(f.folderId));
     const k = famKey(f);
     let fam = map.get(k);
     if (!fam) {
@@ -88,6 +90,61 @@ export function syncSets() {
   S.activeSet = new Set(S.st.active);
   S.favSet = new Set(S.st.favorites);
   S.recentSet = new Set(S.st.recent.map(r => r.id));
+}
+
+// ---------- Klasör ağacı ----------
+// Ağaç bilinen font yollarından kurulur; diske bakılmaz. Her yerel fontun kök klasöre göre
+// klasör parçaları (relParts) ve süzme için küçük harfli göreli yolu (rel) tutulur.
+function setRel(f, root) {
+  f.relParts = [];
+  f.rel = '';
+  if (!root || typeof f.path !== 'string' || f.path.slice(0, root.length).toLowerCase() !== root.toLowerCase()) return;
+  const parts = f.path.slice(root.length).split(/[\\/]+/).filter(Boolean);
+  parts.pop(); // dosya adı
+  f.relParts = parts;
+  f.rel = parts.join('\\').toLowerCase();
+}
+
+let treeCache = null;
+// { klasör kimliği: düğüm }; düğüm: { key, name, path, children: Map, ids: [alt ağaçtaki font kimlikleri] }
+export function folderTree() {
+  if (treeCache && treeCache.fonts === S.fonts && treeCache.folders === S.st.folders) return treeCache.roots;
+  const roots = new Map();
+  for (const fo of S.st.folders) roots.set(fo.id, { key: '', name: fo.path.split(/[\\/]/).filter(Boolean).pop() || fo.path, path: fo.path, children: new Map(), ids: [] });
+  for (const f of S.fonts) {
+    const root = f.source === 'local' && roots.get(f.folderId);
+    if (!root) continue;
+    root.ids.push(f.id);
+    let node = root;
+    for (const part of f.relParts || []) {
+      const low = part.toLowerCase();
+      let ch = node.children.get(low);
+      if (!ch) {
+        ch = { key: node.key ? node.key + '\\' + low : low, name: part, path: node.path.replace(/[\\/]+$/, '') + '\\' + part, children: new Map(), ids: [] };
+        node.children.set(low, ch);
+      }
+      ch.ids.push(f.id);
+      node = ch;
+    }
+  }
+  treeCache = { fonts: S.fonts, folders: S.st.folders, roots };
+  return roots;
+}
+
+// Klasör görünümünün düğümü; klasör ya da alt klasör artık yoksa null.
+export function treeNode(view) {
+  let node = folderTree().get(view.id);
+  if (!node || !view.sub) return node || null;
+  for (const part of view.sub.split('\\')) { node = node.children.get(part); if (!node) return null; }
+  return node;
+}
+
+// Kenar çubuğu ağaçlarının açık/kapalı durumu (yalnızca bu bilgisayar).
+export function isOpenKey(key) { return !!(S.st.settings.open && S.st.settings.open[key]); }
+export function setOpenKey(key, on) {
+  const open = S.st.settings.open || (S.st.settings.open = {});
+  if (on) open[key] = true; else delete open[key];
+  saveSettings();
 }
 
 // ---------- Kalıcılık ----------
@@ -225,7 +282,11 @@ export function stylePredicate(view) {
       return f => set.has(f.id);
     }
     case 'provider': return f => f.source === view.id;
-    case 'folder': return f => f.folderId === view.id;
+    case 'folder': {
+      if (!view.sub) return f => f.folderId === view.id;
+      const sub = view.sub, pre = sub + '\\';
+      return f => f.folderId === view.id && (f.rel === sub || (f.rel !== undefined && f.rel.startsWith(pre)));
+    }
     case 'glyph': return f => S.glyphResult && S.glyphResult.ids.has(f.id);
     default: return null;
   }

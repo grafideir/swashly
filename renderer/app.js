@@ -2,7 +2,7 @@ import { icons, hydrateIcons, setIcon } from './icons.js';
 import { $, $$, esc, toast, progress, openMenu, menuAt, closeMenu, openPopover, closePopover, prompt, confirmDialog, debounce, closeModal } from './ui.js';
 import { S, api, loadSnapshot, replaceFonts, setFolderAuto, onChange, emit, setActive, toggleStyles, stateOf, toggleFavorite, newCollection, addToCollection,
   removeFromCollection, renameCollection, deleteCollection, tagsOf, allTags, renameTag, visibleFamilies, countFor, saveSettings,
-  defaultSuper, superActive, save, syncSets } from './state.js';
+  defaultSuper, superActive, save, syncSets, folderTree, treeNode, isOpenKey, setOpenKey } from './state.js';
 import { requestFace, setWanted, onFaceState } from './fontload.js';
 import * as pages from './pages.js';
 import { initUpdates } from './update.js';
@@ -45,6 +45,7 @@ function applyLibraryChange(r) {
   S.st.recent = r.recent;
   replaceFonts(r.fonts);
   for (const k of [...S.selection]) if (!S.famByKey.has(k)) S.selection.delete(k);
+  dropStaleView();
   const top = list.scrollTop;
   renderSidebar();
   layoutList(true);
@@ -75,10 +76,16 @@ async function boot() {
   else if (!snap.fonts.length) toast(t('Klasör ekleyerek veya Google sağlayıcısını açarak başlayın'));
 }
 
+// Seçili klasör ya da alt klasör artık yoksa (font kalmadı, klasör kaldırıldı) "Tüm fontlar"a dönülür.
+function dropStaleView() {
+  if (S.view.type === 'folder' && !treeNode(S.view)) S.view = { type: 'all' };
+}
+
 function reload(snap) {
   if (!snap) return;
   loadSnapshot(snap);
   S.selection.clear();
+  dropStaleView();
   renderSidebar();
   layoutList(true);
   pages.refresh();
@@ -125,19 +132,49 @@ export function previewText() {
 }
 
 // ---------- Kenar çubuğu ----------
-function sideItem({ view, name, count, dot, title, icon, auto }) {
+// Ağaç öğeleri (klasörler, koleksiyonlar): tw = 'open' | 'closed' | 'none' (açma oku), depth = girinti.
+// Görünür girinti en fazla 4 basamak: çok derin yollar kenar çubuğunu taşırmaz.
+const TIP_DOT = esc(t('Tümünü etkinleştir / devre dışı bırak'));
+const TIP_AUTO = esc(t('Yeni fontlar otomatik etkinleşir'));
+function sideItem({ view, name, count, dot, title, icon, auto, tw, twKey, depth, attrs }) {
   const active = sameView(view, S.view) ? ' active' : '';
   const ico = icon ? `<span class="si-ico">${icons[icon]}</span>` : '';
-  const dotHtml = dot === undefined ? '' : `<span class="dot ${dot}" data-dot title="${esc(t('Tümünü etkinleştir / devre dışı bırak'))}"></span>`;
-  const autoHtml = auto ? `<span class="auto-mark" title="${esc(t('Yeni fontlar otomatik etkinleşir'))}">${icons.target}</span>` : '';
-  return `<div class="side-item${active}" data-view='${esc(JSON.stringify(view))}' title="${esc(title || '')}">${ico}<span class="name">${esc(name)}</span>${autoHtml}<span class="count">${count}</span>${dotHtml}</div>`;
+  const dotHtml = dot === undefined ? '' : `<span class="dot ${dot}" data-dot title="${TIP_DOT}"></span>`;
+  const autoHtml = auto ? `<span class="auto-mark" title="${TIP_AUTO}">${icons.target}</span>` : '';
+  const twHtml = tw === undefined ? '' : tw === 'none' ? '<span class="tw"></span>' : `<span class="tw ${tw}" data-tw="${esc(twKey)}">${icons.chevDown}</span>`;
+  const ind = depth ? ` style="--ind:${Math.min(depth, 4)}"` : '';
+  return `<div class="side-item${active}" data-view='${esc(JSON.stringify(view))}' title="${esc(title || '')}"${ind}${attrs || ''}>${twHtml}${ico}<span class="name">${esc(name)}</span>${autoHtml}<span class="count">${count}</span>${dotHtml}</div>`;
 }
 
 function sameView(a, b) {
-  return a.type === b.type && (a.id || a.tag || '') === (b.id || b.tag || '');
+  return a.type === b.type && (a.id || a.tag || '') === (b.id || b.tag || '') && (a.sub || '') === (b.sub || '');
 }
 
-function renderSidebar() {
+const byName = (a, b) => a.name.localeCompare(b.name, LOCALE, { numeric: true, sensitivity: 'base' });
+
+// Klasörler: kök klasörler kayıt sırasıyla, alt klasörler ada göre; yalnızca açık düğümlerin altı çizilir.
+function folderItems() {
+  const roots = folderTree();
+  const out = [];
+  const walk = (node, folder, depth) => {
+    for (const ch of [...node.children.values()].sort(byName)) {
+      const key = 'f:' + folder.id + '|' + ch.key;
+      const open = ch.children.size > 0 && isOpenKey(key);
+      out.push(sideItem({ view: { type: 'folder', id: folder.id, sub: ch.key }, name: ch.name, count: ch.ids.length, dot: stateOf(ch.ids), title: ch.path, icon: 'folder', depth, tw: ch.children.size ? (open ? 'open' : 'closed') : 'none', twKey: key }));
+      if (open) walk(ch, folder, depth + 1);
+    }
+  };
+  for (const f of S.st.folders) {
+    const node = roots.get(f.id);
+    const key = 'f:' + f.id + '|';
+    const open = node.children.size > 0 && isOpenKey(key);
+    out.push(sideItem({ view: { type: 'folder', id: f.id }, name: node.name, count: node.ids.length, dot: stateOf(node.ids), title: f.path, icon: 'folder', auto: f.autoActivate === true, tw: node.children.size ? (open ? 'open' : 'closed') : 'none', twKey: key }));
+    if (open) walk(node, f, 1);
+  }
+  return out.join('');
+}
+
+export function renderSidebar() {
   const closed = S.st.settings.sectionsClosed || {};
   $$('.side-section').forEach(sec => sec.classList.toggle('closed', !!closed[sec.dataset.section]));
   const lib = [
@@ -159,11 +196,7 @@ function renderSidebar() {
   const gOn = S.st.providers.google !== false;
   $('#providersNav').innerHTML = sideItem({ view: { type: 'provider', id: 'google' }, name: 'Google Fonts', count: gOn ? gCount : t('kapalı'), dot: gOn ? 'on' : '', icon: 'globe', title: t('Google Fonts — anahtarla açıp kapatın') });
 
-  $('#foldersNav').innerHTML = S.st.folders.length ? S.st.folders.map(f => {
-    const ids = S.fonts.filter(x => x.folderId === f.id).map(x => x.id);
-    const name = f.path.split(/[\\/]/).filter(Boolean).pop() || f.path;
-    return sideItem({ view: { type: 'folder', id: f.id }, name, count: ids.length, dot: stateOf(ids), title: f.path, icon: 'folder', auto: f.autoActivate === true });
-  }).join('') : `<div class="side-empty">${esc(t('Henüz klasör yok'))}</div>`;
+  $('#foldersNav').innerHTML = S.st.folders.length ? folderItems() : `<div class="side-empty">${esc(t('Henüz klasör yok'))}</div>`;
 
   const tags = allTags();
   $('#tagsNav').innerHTML = tags.length ? tags.map(([tag, n]) => sideItem({ view: { type: 'tag', tag }, name: tag, count: n, icon: 'hash' })).join('') : `<div class="side-empty">${esc(t('Etiket yok'))}</div>`;
@@ -179,6 +212,8 @@ $('#sidebar').addEventListener('click', e => {
     renderSidebar();
     return;
   }
+  const tw = e.target.closest('[data-tw]');
+  if (tw) { setOpenKey(tw.dataset.tw, !isOpenKey(tw.dataset.tw)); renderSidebar(); return; }
   const item = e.target.closest('.side-item');
   if (!item) return;
   const view = JSON.parse(item.dataset.view);
@@ -237,7 +272,7 @@ function setView(view) {
 
 $('#sidebar').addEventListener('dblclick', e => {
   const item = e.target.closest('.side-item');
-  if (!item) return;
+  if (!item || e.target.closest('[data-tw], [data-dot]')) return;
   const view = JSON.parse(item.dataset.view);
   if (view.type === 'collection') startRename(item, view.id);
 });
@@ -277,6 +312,13 @@ $('#sidebar').addEventListener('contextmenu', e => {
       { label: t('Karşılaştır'), icon: 'compare', action: () => pages.openCompare(famsOf()) },
       { sep: true },
       { label: t('Koleksiyonu sil'), action: async () => { if (await confirmDialog(t('Koleksiyonu sil'), t('“{name}” silinsin mi? Fontlar silinmez.', { name: c.name }), t('Sil'))) deleteCollection(c.id); } }];
+  } else if (view.type === 'folder' && view.sub) {
+    // Alt klasör: kitaplıktan kaldırma ve otomatik etkinleştirme yalnızca kök klasörde.
+    const node = treeNode(view);
+    if (!node) return;
+    items = [...common, { sep: true },
+      { label: t('Klasörü Gezgin’de aç'), icon: 'folder', action: () => api.openPath(node.path) },
+      { label: t('Font dosyalarını dışa aktar…'), icon: 'download', action: () => api.exportFonts(ids(), node.name).then(r => r && toast(t('{n} dosya dışa aktarıldı', { n: r.count }))) }];
   } else if (view.type === 'folder') {
     const folder = S.st.folders.find(f => f.id === view.id);
     items = [...common, { sep: true },

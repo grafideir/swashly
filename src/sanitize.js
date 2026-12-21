@@ -80,6 +80,19 @@ function tags(v) {
   return out;
 }
 
+// Kenar çubuğunda açık ağaç düğümleri ({ anahtar: true }); yalnızca bu bilgisayarda tutulur.
+function openMap(v) {
+  const out = {};
+  if (!isObj(v)) return out;
+  let n = 0;
+  for (const [k, b] of Object.entries(v)) {
+    if (b !== true || FORBIDDEN_KEYS.has(k) || !k || k.length > 1024) continue;
+    out[k] = true;
+    if (++n >= 5000) break;
+  }
+  return out;
+}
+
 const COLOR = /^#[0-9a-f]{3,8}$/i;
 function settings(v, defaults) {
   const s = isObj(v) ? v : {};
@@ -110,7 +123,8 @@ function settings(v, defaults) {
     tray: pick('tray', isBool),
     trayHintShown: pick('trayHintShown', isBool),
     lineHeight: Number.isFinite(s.lineHeight) ? Math.round(Math.min(2, Math.max(0.8, s.lineHeight)) * 100) / 100 : d.lineHeight,
-    deactivateOnQuit: pick('deactivateOnQuit', isBool)
+    deactivateOnQuit: pick('deactivateOnQuit', isBool),
+    open: openMap(isObj(s.open) ? s.open : d.open)
   };
 }
 

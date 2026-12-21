@@ -61,7 +61,8 @@ const DEFAULTS = {
     theme: 'system', previewText: 'The quick brown fox jumps over the lazy dog.', size: 42,
     view: 'list', align: 'left', invert: false, color: '', bg: '', sort: 'az',
     sidebar: true, syncFolder: '', watchFolder: '', autoActivate: true, checkUpdates: true, lastVersion: '', sectionsClosed: {},
-    lang: 'auto', tray: true, trayHintShown: false, lineHeight: 1.25, deactivateOnQuit: false
+    lang: 'auto', tray: true, trayHintShown: false, lineHeight: 1.25, deactivateOnQuit: false,
+    open: {}            // kenar çubuğunda açık ağaç düğümleri (klasör ve koleksiyon)
   }
 };
 const store = new Store(path.join(userDir, 'library.json'), DEFAULTS, {
@@ -891,11 +892,15 @@ function registerIpc() {
     return { ids, active: store.get('active'), recent: store.get('recent') };
   });
 
-  // Yalnızca kitaplıktaki bir klasörü Gezgin'de açar; dosya (ör. .exe/.cmd) asla çalıştırılmaz.
+  // Yalnızca kitaplıktaki bir klasörü ya da onun bir alt klasörünü Gezgin'de açar; dosya
+  // (ör. .exe/.cmd) asla çalıştırılmaz. Testte açmak yerine günlüğe yazılır.
   handle('shell:openPath', (_e, p) => {
-    if (typeof p !== 'string') return;
-    const known = store.get('folders').some(f => path.resolve(f.path) === path.resolve(p));
-    try { if (known && fs.statSync(p).isDirectory()) shell.openPath(p); } catch { /* */ }
+    if (typeof p !== 'string' || !path.isAbsolute(p)) return;
+    const known = store.get('folders').some(f => samePath(f.path, p) || within(f.path, p));
+    try {
+      if (!known || !fs.statSync(p).isDirectory()) return;
+      if (TEST) console.log('[test] open-path', path.resolve(p)); else shell.openPath(p);
+    } catch { /* */ }
   });
 
   handle('pick:folder', async (_e, title) => {

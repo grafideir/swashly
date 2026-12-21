@@ -103,6 +103,13 @@ body.no-sidebar .sidebar { display: none; }
 .side-add svg { width: 16px; height: 16px; }
 .side-add:hover { color: var(--fg); border-color: var(--accent); }
 .side-empty { color: var(--dim); font-size: 12px; padding: 2px 10px 4px; }
+/* Ağaç (klasörler, koleksiyonlar): açma oku ve en fazla 4 basamak girinti */
+.side-item:has(> .tw) { padding-left: calc(4px + var(--ind, 0) * 14px); }
+.side-item .tw { flex: none; width: 12px; margin-right: -5px; display: inline-flex; align-items: center; justify-content: center; color: var(--dim); }
+.side-item .tw svg { width: 10px; height: 10px; transition: transform .15s; }
+.side-item .tw.closed svg { transform: rotate(-90deg); }
+.side-item .tw[data-tw] { cursor: pointer; align-self: stretch; }
+.side-item .tw[data-tw]:hover { color: var(--fg); }
 
 /* ---------- İçerik ---------- */
 .content { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; background: var(--bg); }
