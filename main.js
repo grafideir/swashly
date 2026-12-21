@@ -637,7 +637,8 @@ function syncExport() {
   const fontsDir = path.join(dir, 'fonts');
   fs.mkdirSync(fontsDir, { recursive: true });
   const toKey = id => { const f = fontIndex.get(id); return f ? portableKey(f) : null; };
-  const collections = store.get('collections').map(c => ({ name: c.name, fonts: c.fonts.map(toKey).filter(Boolean) }));
+  // Düz yol + 1.5.0 ekleri (kalıcı kimlik, kısa ad, üst, taşınma zamanı); eski sürümler yalnızca ad ve fontları okur.
+  const collections = organize.exportEntries(store.get('collections'), toKey);
   for (const c of store.get('collections')) {
     for (const id of c.fonts) {
       const f = fontIndex.get(id);
@@ -686,15 +687,8 @@ async function syncImport() {
 function importSyncData(data) {
   const byKey = new Map();
   for (const f of fontIndex.values()) if (!byKey.has(portableKey(f))) byKey.set(portableKey(f), f.id);
-  const cols = store.get('collections');
-  for (const c of sanitize.collections(data.collections)) {
-    let target = cols.find(x => x.name === c.name);
-    if (!target) { target = { id: sanitize.newId('c'), name: c.name, fonts: [] }; cols.push(target); }
-    const set = new Set(target.fonts);
-    for (const k of c.fonts) { const id = byKey.get(k); if (id) set.add(id); }
-    target.fonts = [...set];
-  }
-  store.set('collections', organize.tidy(cols));
+  // Eşleştirme kalıcı kimlik → düz yol → eski yollar; alt koleksiyon düzeni bkz. src/organize.js.
+  store.set('collections', organize.importCollections(store.get('collections'), sanitize.syncCollections(data.collections), k => byKey.get(k), { newId: () => sanitize.newId('c') }));
   const fav = new Set(store.get('favorites'));
   for (const k of sanitize.strArray(data.favorites)) { const id = byKey.get(k); if (id) fav.add(id); }
   store.set('favorites', [...fav]);

@@ -83,6 +83,31 @@ function collections(v) {
   return out;
 }
 
+// Senkron dosyasındaki koleksiyonlar: { name: düz yol, fonts: taşınabilir anahtarlar }. 1.5.0'ın
+// yazdığı girdilerde ayrıca { id: kalıcı kimlik, short: kısa ad, parent: üstün kimliği, moved }.
+// Kısa adı ya da kimliği geçersiz girdi eski biçimli sayılır: yalnızca fontları birleştirilir.
+// Dosya başına en fazla 1000 girdi.
+function syncCollections(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const c of v) {
+    if (!isObj(c)) continue;
+    const name = cleanStr(c.name, 120);
+    if (!name) continue;
+    const e = { name, fonts: strArray(c.fonts) };
+    const short = typeof c.short === 'string' ? cleanStr(c.short, 120) : '';
+    if (short && isRef(c.id)) {
+      e.uid = c.id;
+      e.short = short;
+      e.parent = isRef(c.parent) ? c.parent : null;
+      e.moved = Number.isFinite(c.moved) && c.moved > 0 ? Math.floor(Math.min(c.moved, Date.now() + 86400000)) : 0;
+    }
+    out.push(e);
+    if (out.length >= 1000) break;
+  }
+  return out;
+}
+
 function tags(v) {
   const out = {};
   if (!isObj(v)) return out;
@@ -157,4 +182,4 @@ function libraryState(raw, defaults) {
   };
 }
 
-module.exports = { cleanStr, strArray, collections, tags, settings, libraryState, isObj, newId, FORBIDDEN_KEYS };
+module.exports = { cleanStr, strArray, collections, syncCollections, tags, settings, libraryState, isObj, newId, FORBIDDEN_KEYS };

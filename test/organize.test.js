@@ -643,5 +643,183 @@ module.exports = [
       const aka = logo.aka || [];
       t.ok(aka.includes('Müşteri A › Logo') && aka.includes('L1 › L2 › Logo'), 'eski yollar hatırlandı (' + JSON.stringify(aka) + ')');
     }
+  },
+  {
+    // Saf işlevler Node'da: iki 1.5.0 bilgisayarı ve bir 1.4.0 bilgisayarı aynı senkron klasöründe.
+    name: 'alt koleksiyon senkronu: eşleştirme, taşıma ve eski sürümler',
+    timeout: 60,
+    steps: [],
+    check(r, t) {
+      const org = require('../src/organize');
+      const san = require('../src/sanitize');
+      let n = 0;
+      const toKey = id => 'p:' + id.slice(2);
+      const toId = k => k.startsWith('p:') ? 'l:' + k.slice(2) : undefined;
+      const exp = list => JSON.parse(JSON.stringify({ collections: org.exportEntries(list, toKey) }));
+      const imp = (list, file, now = 1000) => org.importCollections(list, san.syncCollections(file.collections), toId, { now, newId: () => 'n' + (++n) });
+      const flat = (list, id) => org.flatPaths(list).get(id);
+      const paths = list => { const f = org.flatPaths(list); return list.map(c => f.get(c.id) + '=' + [...c.fonts].sort().join('+')).sort().join(' | '); };
+      const sig = list => { const f = org.flatPaths(list); return list.map(c => f.get(c.id) + '#' + c.uid).sort().join(' | '); };
+      const byId = (list, id) => list.find(c => c.id === id) || {};
+      // 1.4.0'ın senkron içe aktarması: ada göre eşleştirir, bilmediği alanları atar.
+      const oldImport = (list, file) => {
+        const cols = list.map(c => ({ ...c, fonts: [...c.fonts] }));
+        for (const c of legacy.collections(file.collections)) {
+          let tg = cols.find(x => x.name === c.name);
+          if (!tg) { tg = { id: 'o' + (++n), name: c.name, fonts: [] }; cols.push(tg); }
+          tg.fonts = [...new Set([...tg.fonts, ...c.fonts.map(toId).filter(Boolean)])];
+        }
+        return cols;
+      };
+      const oldExport = list => JSON.parse(JSON.stringify({ collections: list.map(c => ({ name: c.name, fonts: c.fonts.map(toKey) })) }));
+
+      // X (1.5.0): kayıt sırası ağaç sırası değil; dosyaya üst önce yazılmalı.
+      const X = org.fromUi([], [
+        { id: 'c1', name: 'Müşteri A', fonts: ['l:a1'], parent: null },
+        { id: 'c4', name: 'Müşteri B', fonts: [], parent: null },
+        { id: 'c5', name: 'Logo', fonts: ['l:b1'], parent: 'c4' },
+        { id: 'c2', name: 'Logo', fonts: ['l:a2'], parent: 'c1' },
+        { id: 'c3', name: 'İkon', fonts: ['l:a3'], parent: 'c2' }
+      ], 100);
+      const fx = exp(X);
+      t.equal(fx.collections.map(e => e.name).join(' / '), 'Müşteri A / Müşteri A › Logo / Müşteri A › Logo › İkon / Müşteri B / Müşteri B › Logo', 'senkron dosyasında düz yollar, üst önce');
+      const e2 = fx.collections[1];
+      t.ok(e2.short === 'Logo' && e2.parent === fx.collections[0].id && e2.id === byId(X, 'c2').uid && e2.moved === 100, 'alt koleksiyon girdisinde kısa ad, üstün kimliği, kendi kimliği ve taşınma zamanı');
+      t.equal(JSON.stringify(e2.fonts), '["p:a2"]', 'fontlar taşınabilir anahtarla');
+      t.equal(JSON.stringify(legacy.collections(fx.collections).map(c => [c.name, c.fonts])), JSON.stringify(fx.collections.map(e => [e.name, e.fonts])), '1.4.0 dosyayı düz adlar ve fontlarla eksiksiz okuyor');
+
+      // Y (boş 1.5.0): ağaç aynen gelir; iki kez almak çoğaltmaz.
+      const Y = imp([], fx);
+      t.equal(sig(Y), sig(X), 'boş 1.5.0 bilgisayarına ağaç aynı kimliklerle geldi');
+      t.equal(paths(Y), paths(X), 'fontlar doğru yerde; aynı adlı iki Logo karışmadı');
+      const Y2 = imp(Y, fx);
+      t.ok(Y2.length === 5 && paths(Y2) === paths(Y), 'aynı dosyayı yeniden almak hiçbir şeyi değiştirmedi');
+
+      // Z (1.4.0): alt koleksiyonları düz adla görür, birine font ekler, kendi koleksiyonu var.
+      const Z = oldImport([{ id: 'z1', name: 'Eski', fonts: ['l:z1'] }], fx);
+      t.equal(Z.map(c => c.name).join(' / '), 'Eski / Müşteri A / Müşteri A › Logo / Müşteri A › Logo › İkon / Müşteri B / Müşteri B › Logo', '1.4.0 alt koleksiyonları düz adla gördü');
+      Z.find(c => c.name === 'Müşteri A › Logo').fonts.push('l:z2');
+      const fz = oldExport(Z);
+      const X2 = imp(X, fz);
+      t.equal(X2.length, 6, 'eski sürümün dosyası çift oluşturmadı (yalnızca "Eski" eklendi)');
+      t.ok(byId(X2, 'c2').fonts.includes('l:z2'), 'eski sürümde eklenen font iç içe Logo\'ya geldi');
+      t.equal(sig(X2.filter(c => c.name !== 'Eski')), sig(X), 'ağaç yerinde kaldı');
+      const eski = X2.find(c => c.name === 'Eski') || {};
+      t.ok(eski.parent === null && eski.uid, 'eski sürümün koleksiyonu üst düzeyde, kimliği var');
+      t.equal((imp(Y2, fz).find(c => c.name === 'Eski') || {}).uid, eski.uid, 'eski sürümün koleksiyonu iki bilgisayarda aynı kimliği aldı');
+
+      // Taşıma: son taşıyan kazanır; eski tarihli dosya geri almaz.
+      const X3 = org.fromUi(X2, X2.map(c => c.id === 'c3' ? { ...c, parent: 'c4' } : c), 200);
+      const Y3 = imp(Y2, exp(X3));
+      const ikonY = Y3.find(c => c.uid === byId(X, 'c3').uid) || {};
+      t.equal(flat(Y3, ikonY.id), 'Müşteri B › İkon', 'taşıma öbür 1.5.0 bilgisayarına geçti');
+      t.ok((ikonY.aka || []).includes('Müşteri A › Logo › İkon'), 'öbür bilgisayar da eski yolu hatırlıyor');
+      const X4 = imp(X3, fx);
+      t.equal(flat(X4, 'c3'), 'Müşteri B › İkon', 'taşımadan önceki dosya taşımayı geri almadı');
+      t.equal(X4.length, X3.length, 'eski dosya kopya oluşturmadı');
+
+      // Eski yolla gelen girdi (taşımayı bilmeyen 1.4.0) taşınmış koleksiyonla eşleşir.
+      const X5 = imp(X3, { collections: [{ name: 'Müşteri A › Logo › İkon', fonts: ['p:z3'] }] });
+      t.equal(X5.length, X3.length, 'eski yolla gelen girdi kopya oluşturmadı');
+      t.ok(byId(X5, 'c3').fonts.includes('l:z3') && flat(X5, 'c3') === 'Müşteri B › İkon', 'eski yoldaki font taşınmış İkon\'a eklendi, İkon yerinde');
+
+      // Kısa adı olmayan (eski biçimli) girdi hiçbir şeyi taşımaz.
+      const X6 = imp(X3, { collections: [{ name: 'Müşteri A › Logo', id: byId(X, 'c2').uid, parent: null, moved: 1e12, fonts: [] }] });
+      t.equal(flat(X6, 'c2'), 'Müşteri A › Logo', 'eski biçimli girdi Logo\'yu taşımadı');
+
+      // 1.4.0'dan yükseltilmiş bilgisayar: eski sürüm zamanında gelen düz "Müşteri A › Logo" açılır.
+      const W = imp(org.tidy([{ id: 'w1', name: 'Müşteri A', fonts: [] }, { id: 'w2', name: 'Müşteri A › Logo', fonts: ['l:w'] }]), fx);
+      t.equal(W.length, 5, 'düz kopya açıldı, çift yok (' + W.map(c => c.name).join(', ') + ')');
+      t.equal(flat(W, 'w2'), 'Müşteri A › Logo', 'düz kopya Müşteri A\'nın altına alındı');
+      t.equal(byId(W, 'w2').name, 'Logo', 'kısa adını aldı');
+      t.ok(byId(W, 'w2').fonts.includes('l:w') && byId(W, 'w2').fonts.includes('l:a2'), 'düz kopyanın fontu korundu, yenisi eklendi');
+
+      // Hem iç içe hem düz kopya varsa birleşir.
+      const V = imp([...imp([], fx), { id: 'v9', name: 'Müşteri A › Logo', fonts: ['l:v'], parent: null, uid: 'hv', moved: 0, aka: [] }], { collections: [] });
+      t.equal(V.length, 5, 'düz kopya iç içe olanla birleşti');
+      t.ok(V.some(c => c.name === 'Logo' && c.fonts.includes('l:v') && c.fonts.includes('l:a2')), 'fontları birleşti');
+
+      // Kötü niyetli dosya: döngü, 50 derinlik, 5000 girdi, yanlış türler, uzak gelecek zamanı.
+      const evil = [
+        { name: 'Döngü A', short: 'Döngü A', id: 'ea', parent: 'eb', moved: 5 }, { name: 'Döngü B', short: 'Döngü B', id: 'eb', parent: 'ea', moved: 5 },
+        { name: 'Tür', short: {}, id: '__proto__', parent: 5, moved: 'x', fonts: 'abc' },
+        { name: 'Proto', short: 'Proto', id: '__proto__', parent: '__proto__', moved: 1 }
+      ];
+      for (let i = 0; i < 50; i++) evil.push({ name: 'Derin ' + i, short: 'Derin ' + i, id: 'd' + i, parent: i ? 'd' + (i - 1) : null, moved: 1e15 });
+      for (let i = 0; i < 5000; i++) evil.push({ name: 'Çok ' + i, short: 'Çok ' + i, id: 'm' + i, parent: 'm0', moved: 9, fonts: ['p:x'] });
+      t.equal(san.syncCollections(evil).length, 1000, 'dosya başına en fazla 1000 girdi');
+      const now = Date.now();
+      let ms = Date.now();
+      const H = imp(X, { collections: evil }, now);
+      ms = Date.now() - ms;
+      const depth = id => { let d = 1, p = byId(H, id).parent; const seen = new Set(); while (p && !seen.has(p) && d < 60) { seen.add(p); d++; p = byId(H, p).parent; } return d; };
+      t.ok(ms < 1000, `kötü niyetli dosya ${ms} ms'de işlendi`);
+      t.ok(H.length <= 1000, `toplam en fazla 1000 koleksiyon (${H.length})`);
+      t.ok(H.every(c => depth(c.id) <= 5), 'derinlik en fazla 5, döngü yok');
+      t.ok(['c1', 'c2', 'c3', 'c4', 'c5'].every(id => byId(H, id).id), 'yerel koleksiyonların hiçbiri kaybolmadı');
+      t.ok(H.every(c => c.uid !== '__proto__' && c.moved <= now + 86400000), 'tehlikeli kimlik ve ileri tarih kabul edilmedi');
+      t.ok(H.every(c => typeof c.name === 'string' && c.name && Array.isArray(c.fonts)), 'adlar metin, fontlar dizi');
+    }
+  },
+  {
+    name: 'alt koleksiyon senkronu: 1.5.0 ve 1.4.0 dosyaları aynı klasörde',
+    timeout: 90,
+    prepare(ctx) {
+      const org = require('../src/organize');
+      const dir = path.join(ctx.dir, 'fonts');
+      const files = uniqueFonts(dir, 4, 'Vs');
+      const key = i => 'p:' + files[i].psName;
+      const sync = path.join(ctx.dir, 'sync');
+      fs.mkdirSync(sync, { recursive: true });
+      // Öbür bilgisayar (1.5.0): Müşteri A › Logo › İkon ve Müşteri B › Logo.
+      const other = org.fromUi([], [
+        { id: 'o1', name: 'Müşteri A', fonts: [], parent: null },
+        { id: 'o2', name: 'Logo', fonts: ['k0'], parent: 'o1' },
+        { id: 'o3', name: 'İkon', fonts: ['k1'], parent: 'o2' },
+        { id: 'o4', name: 'Müşteri B', fonts: [], parent: null },
+        { id: 'o5', name: 'Logo', fonts: ['k2'], parent: 'o4' }
+      ]);
+      fs.writeFileSync(path.join(sync, 'swashly-sync.json'), JSON.stringify({ version: 1, updated: 1, collections: org.exportEntries(other, id => key(+id.slice(1))), favorites: [], tags: {} }));
+      // Eski bilgisayar (1.4.0): alt koleksiyonu düz adla görüyor, ona font eklemiş; kendi koleksiyonu var.
+      fs.writeFileSync(path.join(sync, 'grafideir-sync.json'), JSON.stringify({ version: 1, updated: 2, collections: [{ name: 'Müşteri A › Logo', fonts: [key(3)] }, { name: 'Eski', fonts: [key(3)] }], favorites: [], tags: {} }));
+      ctx.writeLibrary({ folders: [{ id: 'f1', path: dir }], settings: { syncFolder: sync } });
+      return { sync, keys: files.map((f, i) => key(i)), ids: files.map(f => fontId(f.file)), uids: other.map(c => c.uid) };
+    },
+    steps: [
+      {
+        js: async (v, h) => {
+          await h.booted();
+          const s1 = (await window.api.init()).state.collections;
+          const r = await window.api.syncNow();
+          const s2 = (await window.api.init()).state.collections;
+          return { s1, s2, error: r && r.error || null };
+        }
+      },
+      { wait: 500, js: () => true }
+    ],
+    check(r, t, ctx) {
+      const o = t.step(r, 0, 'senkron');
+      const v = ctx.vars;
+      const pathsOf = cols => { const by = new Map(cols.map(c => [c.id, c])); return cols.map(c => { const n = [c.name]; let p = c.parent; for (let k = 0; p && k < 10; k++) { const pc = by.get(p); if (!pc) break; n.unshift(pc.name); p = pc.parent; } return n.join(' › '); }); };
+      const s1 = o.s1 || [], s2 = o.s2 || [];
+      const p1 = pathsOf(s1);
+      t.equal(JSON.stringify([...p1].sort()), JSON.stringify(['Eski', 'Müşteri A', 'Müşteri A › Logo', 'Müşteri A › Logo › İkon', 'Müşteri B', 'Müşteri B › Logo']), 'ağaç geldi, 1.4.0 dosyası çift oluşturmadı (' + p1.join(', ') + ')');
+      const at = (cols, p) => cols[pathsOf(cols).indexOf(p)] || {};
+      t.equal(JSON.stringify([...(at(s1, 'Müşteri A › Logo').fonts || [])].sort()), JSON.stringify([v.ids[0], v.ids[3]].sort()), 'Müşteri A › Logo: iki bilgisayarın fontları birleşti');
+      t.equal(JSON.stringify(at(s1, 'Müşteri B › Logo').fonts), JSON.stringify([v.ids[2]]), 'Müşteri B › Logo ayrı kaldı');
+      t.ok(['Müşteri A', 'Müşteri A › Logo', 'Müşteri A › Logo › İkon', 'Müşteri B', 'Müşteri B › Logo'].every((p, i) => at(s1, p).uid === v.uids[i]), 'kalıcı kimlikler öbür bilgisayarınkiyle aynı');
+      t.equal(o.error, null, 'Şimdi eşitle hatasız');
+      t.equal(JSON.stringify([...pathsOf(s2)].sort()), JSON.stringify([...p1].sort()), 'yeniden eşitlemek çoğaltmadı');
+      const read = n => { try { return JSON.parse(fs.readFileSync(path.join(v.sync, n), 'utf8')); } catch { return null; } };
+      const fresh = read('swashly-sync.json'), old = read('grafideir-sync.json');
+      const logo = ((fresh && fresh.collections) || []).find(e => e.name === 'Müşteri A › Logo') || {};
+      t.ok(logo.short === 'Logo' && logo.id === v.uids[1] && typeof logo.parent === 'string', 'yazılan senkron dosyasında alt koleksiyon bilgisi var');
+      const oldView = legacy.collections((old && old.collections) || []);
+      t.equal(JSON.stringify(oldView.map(c => c.name).sort()), JSON.stringify([...p1].sort()), '1.4.0 eski adlı dosyada düz yolları görüyor');
+      const oldLogo = oldView.find(c => c.name === 'Müşteri A › Logo') || { fonts: [] };
+      t.ok(oldLogo.fonts.includes(v.keys[0]) && oldLogo.fonts.includes(v.keys[3]), '1.4.0 için fontlar eksiksiz');
+      const disk = oldVersionRoundtrip(readLib(ctx));
+      t.equal(JSON.stringify(disk.collections.map(c => c.name).sort()), JSON.stringify([...p1].sort()), 'library.json eski sürümde düz yollarla açılıyor');
+    }
   }
 ];

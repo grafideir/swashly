@@ -160,6 +160,89 @@ function tidy(list) {
   return list;
 }
 
+// ---------- Senkron ----------
+const MAX_COLLECTIONS = 1000; // açılıştaki sınırla aynı
+
+// Ağaç sırası (üst önce, kardeşler kayıt sırasıyla). Ağaç onarılmış varsayılır.
+function treeOrder(list) {
+  const kids = new Map();
+  for (const c of list) {
+    const p = c.parent || null;
+    if (!kids.has(p)) kids.set(p, []);
+    kids.get(p).push(c);
+  }
+  const out = [], seen = new Set();
+  const walk = p => { for (const c of kids.get(p) || []) if (!seen.has(c.id)) { seen.add(c.id); out.push(c); walk(c.id); } };
+  walk(null);
+  for (const c of list) if (!seen.has(c.id)) { seen.add(c.id); out.push(c); }
+  return out;
+}
+
+// Senkron dosyasına: { name: düz yol, fonts } (eski sürümlerin okuduğu) + { id: kalıcı kimlik,
+// short, parent: üstün kalıcı kimliği, moved }. Üst önce yazılır.
+function exportEntries(list, toKey) {
+  const flats = flatPaths(list);
+  const uidOf = new Map(list.map(c => [c.id, c.uid]));
+  return treeOrder(list).map(c => ({
+    name: flats.get(c.id), fonts: c.fonts.map(toKey).filter(Boolean),
+    id: c.uid, short: c.name, parent: c.parent ? uidOf.get(c.parent) || null : null, moved: c.moved || 0
+  }));
+}
+
+// Senkron dosyasından içe aktarma (girdiler sanitize.syncCollections'tan geçmiş olmalı).
+// Eşleştirme: kalıcı kimlik → düz yol → eski yollar (aka) → yeni koleksiyon. Kısa adla eşleştirilmez:
+// "Müşteri A › Logo" ile "Müşteri B › Logo" karışmaz. Fontlar her zaman birleştirilir; silme ve
+// yeniden adlandırma yayılmaz. Üst bağlantı yalnızca 1.5.0 girdisinden ve şu durumlarda uygulanır:
+// koleksiyon bu içe aktarmada oluşturulduysa, girdinin taşınma zamanı yereldekinden yeniyse ya da
+// yereldeki koleksiyon eski sürümün bıraktığı düz kopyaysa (üst düzeyde, adı tam olarak girdinin yolu).
+function importCollections(prev, entries, toId, { now = Date.now(), newId } = {}) {
+  const list = prev.map(shape).map(c => ({ ...c, aka: [...c.aka] }));
+  const flats = flatPaths(list);
+  const byUid = new Map(), byFlat = new Map(), byAka = new Map();
+  for (const c of list) if (c.uid && !byUid.has(c.uid)) byUid.set(c.uid, c);
+  // Aynı yolda hem iç içe hem düz kopya varsa iç içe olan tercih edilir (düz kopya sonra birleşir).
+  for (const c of [...list.filter(c => c.parent), ...list.filter(c => !c.parent)]) if (!byFlat.has(flats.get(c.id))) byFlat.set(flats.get(c.id), c);
+  for (const c of list) for (const a of c.aka) if (!byFlat.has(a) && !byAka.has(a)) byAka.set(a, c);
+
+  const hits = [];
+  const byEntryUid = new Map();
+  for (const e of entries) {
+    let t = (e.uid && byUid.get(e.uid)) || byFlat.get(e.name) || byAka.get(e.name) || null;
+    let created = false;
+    if (!t) {
+      if (list.length >= MAX_COLLECTIONS) continue;
+      t = { id: newId(), name: e.short || e.name, fonts: [], parent: null, uid: e.uid || null, moved: 0, aka: [] };
+      list.push(t);
+      created = true;
+      if (t.uid) byUid.set(t.uid, t);
+      byFlat.set(e.name, t);
+    }
+    const set = new Set(t.fonts);
+    for (const k of e.fonts) { const id = toId(k); if (id) set.add(id); }
+    t.fonts = [...set];
+    if (e.uid) {
+      if (!byEntryUid.has(e.uid)) byEntryUid.set(e.uid, t);
+      hits.push({ e, t, created });
+    }
+  }
+
+  for (const { e, t, created } of hits) {
+    const want = e.parent ? byEntryUid.get(e.parent) || byUid.get(e.parent) : null;
+    if (want === undefined || want === t) continue; // üst bu dosyada da burada da yok: yerinde kalır
+    const flatCopy = !t.parent && t.name === e.name && e.name !== e.short;
+    if (!created && !flatCopy && !(e.moved > t.moved)) continue;
+    if (flatCopy) t.name = e.short;
+    t.parent = want ? want.id : null;
+    if (e.moved > t.moved) t.moved = Math.min(e.moved, now + 86400000);
+  }
+
+  fixTree(list);
+  ensureUids(list);
+  trackAliases(prev, list);
+  dedupeFlat(list);
+  return list;
+}
+
 // ---------- Disk ----------
 function toDisk(data) {
   const cols = data.collections || [];
@@ -248,5 +331,5 @@ function load(state, raw, side) {
 
 module.exports = {
   SEP, MAX_DEPTH, flatName, fixTree, pathsOf, flatPaths, ensureUids, trackAliases, fromUi, dedupeFlat, tidy,
-  toDisk, sideOf, parseSide, readSide, load
+  exportEntries, importCollections, toDisk, sideOf, parseSide, readSide, load
 };
