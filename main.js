@@ -447,7 +447,10 @@ const allFonts = () => [...googleFonts, ...localFonts];
 // kendiliğinden etkinleştirilmez.
 function inSyncFolder(p) {
   const sync = store.get('settings').syncFolder;
-  return !!sync && (samePath(sync, p) || within(sync, p));
+  if (!sync) return false;
+  const root = path.resolve(sync).toLowerCase();
+  const target = path.resolve(p).toLowerCase();
+  return target === root || target.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
 }
 // Arayüze giden klasör listesi: autoBlocked saklanmaz, her seferinde hesaplanır.
 const foldersView = () => store.get('folders').map(f => ({ ...f, autoBlocked: inSyncFolder(f.path) }));
@@ -465,7 +468,8 @@ async function autoActivateNew(folderId) {
   saveAutoKnown();
   if (!Array.isArray(known)) return 0; // ilk kez: yalnızca taban kaydedilir
   const old = new Set(known);
-  const fresh = new Set(files.filter(f => !old.has(f)));
+  // Üst klasör otomatik olsa bile içindeki eşitleme klasörü pasif kalır.
+  const fresh = new Set(files.filter(f => !old.has(f) && !inSyncFolder(f)));
   if (!fresh.size) return 0;
   const active = new Set(store.get('active'));
   const ids = localFonts.filter(f => f.folderId === folderId && fresh.has(path.resolve(f.path).toLowerCase()) && !active.has(f.id) && !activation.isSystemFont(f.path)).map(f => f.id);
