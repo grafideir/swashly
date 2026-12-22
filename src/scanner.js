@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const fontkit = require('fontkit');
+const { measure, VERSION } = require('./metrics');
 const { cleanStr } = require('./sanitize');
 
 // Bundan büyük dosyalar font olarak okunmaz (ör. yanlış uzantılı disk görüntüleri).
@@ -55,6 +56,7 @@ function describeFace(f, file, index, folderId) {
     monospace,
     category: monospace ? 'Monospace' : categoryFromPanose(os2.panose),
     designer: safeName(f, 'designer'),
+    metrics: measure(f),
     glyphs: f.numGlyphs || 0
   };
 }
@@ -95,10 +97,13 @@ async function scanFolder(folder, cache, onProgress, seen) {
       const c = cache[file];
       let faces;
       if (c && c.m === st.mtimeMs && c.s === st.size && Array.isArray(c.faces)) {
-        faces = c.faces.map(x => ({ ...x, folderId: folder.id }));
+        faces = c.faces.map((x, index) => ({
+          ...x, path: file, index, folderId: folder.id,
+          metrics: c.metricVersion === VERSION && x.index === index ? x.metrics : undefined
+        }));
       } else {
         faces = parseFile(file, folder.id);
-        cache[file] = { m: st.mtimeMs, s: st.size, faces };
+        cache[file] = { m: st.mtimeMs, s: st.size, faces, metricVersion: VERSION };
       }
       fonts.push(...faces);
     } catch (e) { /* bozuk dosya: atla */ }
@@ -109,6 +114,42 @@ async function scanFolder(folder, cache, onProgress, seen) {
   }
   onProgress && onProgress(files.length, files.length);
   return fonts;
+}
+
+// İlk taramada ölçüler yüzle birlikte çıkarılır. Eski önbelleğin eksiklerini
+// liste göründükten sonra küçük dilimlerde tamamla. Dosya başına tek okuma.
+async function fillMetrics(fonts, cache) {
+  const pending = new Map();
+  for (const f of fonts) {
+    if (f.metrics) continue;
+    if (!pending.has(f.path)) pending.set(f.path, []);
+    pending.get(f.path).push(f);
+  }
+  const updates = [];
+  let next = Date.now() + 8;
+  for (const [file, rows] of pending) {
+    if (Date.now() >= next) {
+      await new Promise(r => setImmediate(r));
+      next = Date.now() + 8;
+    }
+    const entry = cache[file];
+    if (!entry) continue;
+    try {
+      const st = await fs.promises.stat(file);
+      if (entry !== cache[file] || entry.m !== st.mtimeMs || entry.s !== st.size) continue;
+      const font = openChecked(file);
+      const faces = font.fonts || [font];
+      if (faces.length !== entry.faces.length) continue;
+      const values = faces.map(measure);
+      entry.faces.forEach((f, i) => { f.metrics = values[i]; });
+      entry.metricVersion = VERSION;
+      for (const f of rows) {
+        f.metrics = values[f.index];
+        updates.push([f.id, f.metrics]);
+      }
+    } catch { /* okunamayan eski kayıt listede kalır */ }
+  }
+  return updates;
 }
 
 function openFace(file, index) {
@@ -160,4 +201,13 @@ function hasChars(file, index, cps) {
   } catch { return false; }
 }
 
-module.exports = { scanFolder, details, hasChars, parseFile };
+// Karakter haritasının tamamını açmadan yalnızca örnekteki işaretleri sorgula.
+// Okuma hatası, eksiksiz bir stille (boş dizi) karıştırılmamalı.
+function missingChars(file, index, cps) {
+  try {
+    const f = openFace(file, index);
+    return cps.filter(cp => !f.hasGlyphForCodePoint(cp));
+  } catch { return null; }
+}
+
+module.exports = { fillMetrics, scanFolder, details, hasChars, missingChars, parseFile };

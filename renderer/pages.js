@@ -8,6 +8,7 @@ import { ensureFace, requestFace } from './fontload.js';
 import { updateStatusText } from './update.js';
 import { t, LOCALE } from './i18n.js';
 import { applyTheme } from './theme.js';
+import { renderPair, refreshPair, refreshSuggestions } from './pairing.js';
 import { OT_GROUPS, OT_DEFAULT_ON, visibleFeatures, featureName, featureGroup, featureSample, featureSettingsCss, featureState } from './opentype.js';
 
 let ctx = null;
@@ -16,7 +17,7 @@ let detail = null;   // { key, tab, styleId, glyph: {...}, axes: {...}, ot: {...
 let cmp = null;      // { keys, mode, styles: {key: styleId}, text, size }
 const autoLog = [];
 
-const PAGES = { detail: '#detailPage', compare: '#comparePage', glyphs: '#glyphsPage', auto: '#autoPage', settings: '#settingsPage' };
+const PAGES = { pair: '#pairPage', detail: '#detailPage', compare: '#comparePage', glyphs: '#glyphsPage', auto: '#autoPage', settings: '#settingsPage' };
 
 export function init(c) { ctx = c; }
 export function isOpen() { return !!currentPage; }
@@ -38,7 +39,18 @@ export function showPage(p) {
   if (p === 'settings') renderSettings();
 }
 
+export function openPair(fams = [], focusSimilar = false) {
+  if (!S.families.length) { toast(t('Klasör ekleyerek veya Google sağlayıcısını açarak başlayın')); return; }
+  showPage('pair');
+  renderPair(fams.map(x => x.fam || x), focusSimilar, ctx.showFontsPage);
+}
+
+export function onMetrics() {
+  if (currentPage === 'pair') refreshSuggestions();
+}
+
 export function refresh() {
+  if (currentPage === 'pair') refreshPair(ctx.showFontsPage);
   if (currentPage === 'settings') renderSettings();
   if (currentPage === 'detail' && detail) {
     if (S.famByKey.has(detail.key)) renderDetail(); else ctx.showFontsPage();
@@ -55,6 +67,7 @@ const famSig = fam => fam.styles.map(s => s.id).join('|');
 // Kitaplık klasörü değişti (canlı izleme). Açık sayfa yalnızca gerekiyorsa yeniden çizilir:
 // Şelale metin kutusu gibi alanlardaki imleç boşuna kaybolmasın.
 export function onLibraryChange() {
+  if (currentPage === 'pair') refreshPair(ctx.showFontsPage);
   if (currentPage === 'detail' && detail) {
     const fam = S.famByKey.get(detail.key);
     if (!fam) { ctx.showFontsPage(); return; }
@@ -82,6 +95,7 @@ export function onStateChange(what) {
 // Aile adı düzeltmesinden sonra: ayrıntı sayfasındaki aile artık yoksa (adı değişti, başka aileye
 // katıldı) yeni ailesine geçilir; karşılaştırmadan kalkan aileler çıkarılır.
 export function onFixed(key) {
+  if (currentPage === 'pair') refreshPair(ctx.showFontsPage);
   if (currentPage === 'detail' && detail) {
     const fam = S.famByKey.get(detail.key);
     if (fam) { detail.sig = famSig(fam); renderDetail(); }
@@ -159,6 +173,8 @@ function renderDetailHead() {
     ...collectionChoices().map(c => ({ label: c.label, action: () => addToCollection(c.id, ids) })),
     { sep: true }, { label: t('Yeni koleksiyon…'), action: async () => { const n = await prompt(t('Yeni koleksiyon adı')); if (n) newCollection(n, ids); } }]);
   $('#dMore').onclick = e => menuAt(e.currentTarget, [
+    { label: t('Font eşleştir'), icon: 'type', action: () => openPair([fam]) },
+    fam.source === 'local' ? { label: t('Benzer fontlar'), icon: 'sparkle', action: () => openPair([fam], true) } : null,
     { label: t('Dosyaları dışa aktar…'), icon: 'download', action: () => api.exportFonts(ids, fam.family).then(r => r && toast(t('{n} dosya dışa aktarıldı', { n: r.count }))) },
     { label: t('Yazdır / PDF'), icon: 'print', action: () => printSpecimen([{ fam, styles: fam.styles }], fam.family) },
     { label: fam.source === 'google' ? t('Google Fonts’ta aç / dosyayı göster') : t('Dosyayı Gezgin’de göster'), icon: 'folder', action: () => api.showInFolder(fam.rep.id) },
@@ -909,7 +925,12 @@ function renderSettings() {
 export function showHelp() {
   const k = [['Ara', 'Ctrl+F'], ['Önizleme metnini düzenle', 'Ctrl+T'], ['Liste / ızgara', 'Ctrl+G'], ['Kenar çubuğu', 'Ctrl+B'], ['Klasör ekle', 'Ctrl+O'], ['Ayarlar', 'Ctrl+,'],
     ['Tümünü seç', 'Ctrl+A'], ['Çoklu seçim', 'Ctrl+tık / Shift+tık'], ['Boyutu büyüt / küçült', '+ / −'], ['Kapat / geri', 'Esc']];
-  const tips = ['• Fontun sağındaki anahtar: etkinleştir / devre dışı bırak (kurulum yapmadan).', '• Fontları sürükleyip kenar çubuğundaki koleksiyonlara, favorilere veya etiketlere bırakabilirsiniz.',
+  const tips = [
+    '• Ctrl ile iki aile seçip “Font eşleştir”e tıklayın. Kendi başlığınızı ve gövde metninizi önizlemeye yazın.',
+    '• “Metnime uygun” ile tüm karakterleri içeren önerileri bulun. Üstteki oklarla font seçimlerini geri alın veya yineleyin.',
+    '• Öneri kartlarında kendi metninizi okuyun. Turuncu uyarı yerel fontta eksik olan işaretleri gösterir. Oklarla diğer önerilere geçin.',
+    '• Yerel bir aileye sağ tıklayıp “Benzer fontlar”ı açın. Filtreler ile harf yüksekliği, genişliği ve çizgi farkını sınırlayın.',
+    '• Fontun sağındaki anahtar: etkinleştir / devre dışı bırak (kurulum yapmadan).', '• Fontları sürükleyip kenar çubuğundaki koleksiyonlara, favorilere veya etiketlere bırakabilirsiniz.',
     '• Birden çok aileyi seçip “Karşılaştır” ile aynı metinle yan yana görebilirsiniz.', '• Koleksiyon adına çift tıklayarak yeniden adlandırın; sağ tık ile dışa aktarma, CSS ve yazdırma seçenekleri.',
     '• Klasörleri veya font dosyalarını pencereye sürükleyerek kitaplığa ekleyin.', '• Ayrıntı sayfasında bir stile çift tıklayınca o stilin Şelale görünümü açılır.',
     '• Bir klasöre sağ tıklayıp “Yeni fontları otomatik etkinleştir”i açarsanız o klasöre sonradan gelen fontlar kendiliğinden etkinleşir.',

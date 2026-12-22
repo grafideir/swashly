@@ -30,6 +30,15 @@ Ayarlar ve kitaplık bilgisi `%APPDATA%\Swashly` klasöründe tutulur (uygulaman
 
 ## Özellikler / Features
 
+- **Font eşleştirme** · Ctrl ile iki aile seçip **Font eşleştir** düğmesine tıklayın. Başlık ve gövde için metin, stil ve boyut seçin. Önizleme fontları Windows'ta etkinleştirmez. Yazdığınız metin yalnızca o oturumda kalır.
+- **Benzer fontlar** · Yerel bir aileye sağ tıklayıp **Benzer fontlar** seçeneğini açın. Oklarla üçer üçer gezdiğiniz kartlar, seçtiğiniz başlık veya gövde metninden bir örnek gösterir. Bir karta tıklayınca yalnızca ilgili font değişir. Sıralama en az iki ortak ölçüye dayanan yaklaşık bir karşılaştırmadır.
+- **Metnime uygun** · **Benzer fontlar** bölümünde **Başlık için** veya **Gövde için** seçeneğini belirleyin. **Metnime uygun** kutusunu işaretleyince yalnızca o yazıdaki tüm karakterleri içeren yerel öneriler kalır. Örneğin “Kadıköy → Karaköy” için ok işareti bulunmayan fontlar elenir. Oklarla ilerledikçe yeni adaylar denetlenir. Tüm adaylar denetlendiğinde toplam sayı belli olur. Kutuyu kapatarak taramayı durdurabilirsiniz.
+- **Font seçimini geri alma** · Üstteki kıvrık oklarla son 20 font değişikliğini geri alabilir veya yineleyebilirsiniz. Metinler, boyutlar, satır aralığı ve zemin korunur. Yeni bir seçimle açtığınızda veya **Sıfırla** düğmesine bastığınızda geçmiş temizlenir.
+- **Eksik karakterler** · Başlık, gövde ve öneriler için seçili yerel stilin karakterleri ayrı denetlenir. Örneğin “Kadıköy → Karaköy” yazdığınızda ok işareti başka bir fonttan geliyorsa uyarıyı görebilirsiniz. İşaretlerin kodları için uyarının üzerine gelin. Kartta metnin başı görünse de denetim metnin tamamını kapsar.
+  - Her alan için en fazla 512 farklı karakter denetlenir. Boşluklar ile görünmez biçim işaretleri sayılmaz. Bu sınır aşılırsa uyarı çıkar ve metniniz korunur.
+  - Denetim fontun karakter tablosuna bakar. Birleşik emojilerin ve karmaşık yazıların nasıl çizileceğini sınamaz. Google Fonts için ek indirme veya denetim yapılmaz.
+- **Yerel font ölçüleri** · **Filtreler** bölümünde x yüksekliğini ve a–z harflerinin ortalama genişliğini yazı boyutunun yüzdesi olarak sınırlayın. Çizgi farkı, H harfinde kalın çizginin inceye oranıdır. Örneğin 2×, bir çizginin diğerinden iki kat kalın olduğunu gösterir. Ölçüsü eksik aileler o sınırı kaldırınca tekrar görünür. Eski kitaplıklarda ölçüler arka planda tamamlanır.
+
 - **Kurulumsuz aktivasyon** — `AddFontResourceEx` ile oturum boyunca tüm programlara açılır. Bilgisayar yeniden başlatıldığında fontlar, uygulama açılınca tekrar etkinleşir.
 - **Kitaplık** — Tümü, Son kullanılanlar, Favoriler, Aktif, Pasif; koleksiyonlar, klasörler, etiketler; sürükle-bırak.
 - **Klasör ağacı** — kitaplık klasörlerinin alt klasörleri kenar çubuğunda açılır; alt klasöre tıklayınca yalnızca oradaki fontlar görünür.
@@ -88,6 +97,9 @@ node test/run.js crash   # adında "crash"/"çökme" geçen testler; --verbose i
 | `hostile-fonts.test.js` | XSS içeren adlar, yön değiştirme karakterleri, bozuk/rastgele/boş dosyalar, TTC bombası |
 | `sync.test.js` | Kötü niyetli senkron dosyası, prototip kirletme, çoğalan koleksiyonlar |
 | `features.test.js` | İngilizce arayüzde Türkçe metin kalmaması, çeviri sözlüğünün eksiksizliği, dil ayarı, değişken font eksenleri, karşılaştırma, sistem tepsisi |
+| `discovery.test.js` | Yerel ölçüler, filtreler, benzerlik sırası, eşleştirme ve otomatik klasör içindeki eşitleme klasörü |
+| `pair-match.test.js` | Metne uygun öneriler, sayfa sırası, iptal, okuma hatası, seçim geçmişi, dar görünüm ve iki dil |
+| `pair-coverage.test.js` | Eksik karakterler, Türkçe birleşik harfler, uzun metin, önerilerde sayfa geçişi, klavye ve iki dil |
 | `organize.test.js` | Klasör ağacı, alt koleksiyonlar, 1.4.0 kitaplığı ve senkron dosyasıyla uyum, eski sürüm açılıp kapatılınca düzenin geri gelmesi, bozuk ağaçlar |
 | `familyfix.test.js` | Aile adını düzeltme: kayıt, senkron, eski sürüm, yeniden adlandırma, aileye katılma, stil önerisi, etiketler, CSS ve belgelerde özgün ad |
 | `crash.test.js` | Bozuk, yanlış biçimli, salt okunur ayar ve önbellek dosyalarıyla açılış (8 durum) |

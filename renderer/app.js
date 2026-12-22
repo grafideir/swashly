@@ -8,6 +8,7 @@ import { S, api, loadSnapshot, replaceFonts, setFolderAuto, onChange, emit, setA
 import { openFamilyFix } from './familyfix.js';
 import { requestFace, setWanted, onFaceState } from './fontload.js';
 import * as pages from './pages.js';
+import { emptyLimits, hasLimits, measureFields, updateLimits } from './discovery.js';
 import { initUpdates } from './update.js';
 import { t, translateDom, LOCALE } from './i18n.js';
 import { applyTheme, watchSystemTheme } from './theme.js';
@@ -47,6 +48,7 @@ function applyLibraryChange(r) {
   S.st.active = r.active;
   S.st.recent = r.recent;
   replaceFonts(r.fonts);
+  fillMetrics();
   for (const k of [...S.selection]) if (!S.famByKey.has(k)) S.selection.delete(k);
   dropStaleView();
   const top = list.scrollTop;
@@ -64,6 +66,27 @@ function applyLibraryChange(r) {
   if (parts.length) toast(r.name + ': ' + parts.join(', '), 5000);
 }
 
+// Yalnızca ölçüsüz bir eski önbellek varsa tamamla. Arada kitaplık
+// değişmişse önceki yanıtı yeni satırların üzerine yazma.
+async function fillMetrics() {
+  const fonts = S.fonts;
+  S.measuring = fonts.some(f => f.source === 'local' && !f.metrics);
+  if (!S.measuring) return;
+  try {
+    const rows = await api.fillMetrics();
+    if (fonts !== S.fonts) return;
+    const updates = new Map(rows);
+    for (const f of fonts) if (updates.has(f.id)) f.metrics = updates.get(f.id);
+  } catch { /* kitaplık ölçüsüz de kullanılabilir */ }
+  finally {
+    if (fonts === S.fonts) {
+      S.measuring = false;
+      if (S.superOn) layoutList(true);
+      pages.onMetrics();
+    }
+  }
+}
+
 async function boot() {
   const snap = await api.init();
   loadSnapshot(snap);
@@ -74,6 +97,7 @@ async function boot() {
   renderSidebar();
   layoutList(true);
   $('#loading').hidden = true;
+  if (!S.measuring) fillMetrics();
   initUpdates();
   if (snap.notice) toast(snap.notice, 8000);
   else if (!snap.fonts.length) toast(t('Klasör ekleyerek veya Google sağlayıcısını açarak başlayın'));
@@ -87,6 +111,7 @@ function dropStaleView() {
 function reload(snap) {
   if (!snap) return;
   loadSnapshot(snap);
+  fillMetrics();
   S.selection.clear();
   dropStaleView();
   renderSidebar();
@@ -519,6 +544,7 @@ function showFontsPage() {
 
 $('#appMenuBtn').onclick = e => menuAt(e.currentTarget, [
   { label: t('Font klasörü ekle…'), icon: 'folderPlus', key: 'Ctrl+O', action: async () => reload(await api.addFolder()) },
+  { label: t('Font eşleştir'), icon: 'type', action: () => pages.openPair() },
   { label: t('Klasörleri yeniden tara'), icon: 'sync', action: async () => reload(await api.rescan()) },
   { label: t('Belgedeki fontları etkinleştir…'), icon: 'target', action: () => pages.autoFromFile() },
   { sep: true },
@@ -552,6 +578,7 @@ const CATS = ['Sans Serif', 'Serif', 'Display', 'Handwriting', 'Monospace'];
 const CAT_TR = { 'Sans Serif': 'Sans Serif', Serif: 'Serif', Display: t('Dekoratif'), Handwriting: t('El yazısı'), Monospace: t('Eşaralıklı') };
 const SUBSETS = ['latin-ext', 'cyrillic', 'cyrillic-ext', 'greek', 'arabic', 'hebrew', 'vietnamese', 'devanagari', 'thai', 'japanese', 'korean', 'chinese-simplified'];
 $('#superBtn').onclick = () => {
+  showFontsPage();
   S.superOn = !S.superOn;
   $('#superBtn').classList.toggle('on', S.superOn);
   renderSuper();
@@ -574,10 +601,17 @@ function renderSuper() {
       <label style="margin-top:10px">${t('Alfabe / dil desteği')}</label><select data-s="subset"><option value="">${t('Hepsi')}</option>${SUBSETS.map(s => `<option ${sf.subset === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
     <div class="sp-field"><label>${t('En az stil sayısı')}</label><input type="number" min="1" max="30" value="${sf.minStyles}" data-s="minStyles">
       <label style="margin-top:10px">${t('Tasarımcı')}</label><input type="text" value="${esc(sf.designer)}" data-s="designer" placeholder="${esc(t('ör. Christian Robertson'))}"></div>
+    <div class="measure-box"><strong>${t('Yerel font ölçüleri')} <span id="measureStatus"></span></strong>
+      <div class="measure-grid">${measureFields(sf.measures)}</div></div>
     <div class="sp-actions"><button class="btn ghost" id="spReset">${t('Filtreleri sıfırla')}</button><span style="color:var(--muted);font-size:12px" id="spCount"></span></div>`;
   updateSuperCount();
 }
-function updateSuperCount() { const c = $('#spCount'); if (c) c.textContent = superActive() ? t('{n} aile eşleşti', { n: lastFams.length }) : ''; }
+function updateSuperCount() {
+  const c = $('#spCount');
+  if (c) c.textContent = superActive() ? t('{n} aile eşleşti', { n: lastFams.length }) : '';
+  const status = $('#measureStatus');
+  if (status) status.textContent = S.measuring ? t('Ölçüm sürüyor, sonuçlar henüz eksik olabilir.') : '';
+}
 $('#superPanel').addEventListener('click', e => {
   const c = e.target.closest('[data-cat]');
   if (c) { const s = S.sf.cats; s.has(c.dataset.cat) ? s.delete(c.dataset.cat) : s.add(c.dataset.cat); c.classList.toggle('on'); layoutList(true); updateSuperCount(); }
@@ -585,11 +619,30 @@ $('#superPanel').addEventListener('click', e => {
 });
 $('#superPanel').addEventListener('input', e => {
   const t = e.target, sf = S.sf;
+  // Google'ın 1–10 puanları yerel ölçülerle birlikte uygulanamaz.
+  if (t.dataset.measure) {
+    updateLimits(t, sf.measures);
+    if (hasLimits(sf.measures) && sf.source === 'google') sf.source = $('#superPanel [data-s="source"]').value = 'all';
+  }
+  if ((t.dataset.measure && hasLimits(sf.measures)) || (t.dataset.s === 'source' && t.value === 'local')) {
+    sf.thick = [1, 10]; sf.width = [1, 10];
+    for (const el of $$('#superPanel [data-r]')) {
+      const i = +el.dataset.r.slice(-1);
+      el.value = i ? 10 : 1;
+      el.parentElement.querySelectorAll('span')[i].textContent = el.value;
+    }
+  }
+  if (t.dataset.r || (t.dataset.s === 'source' && t.value === 'google')) {
+    sf.measures = emptyLimits();
+    for (const el of $$('#superPanel [data-measure]')) el.value = '';
+  }
   if (t.dataset.r) {
+    if (sf.source === 'local') sf.source = $('#superPanel [data-s="source"]').value = 'all';
     const [k, i] = [t.dataset.r.slice(0, -1), +t.dataset.r.slice(-1)];
     sf[k][i] = +t.value;
     if (sf[k][0] > sf[k][1]) { if (i === 0) sf[k][1] = sf[k][0]; else sf[k][0] = sf[k][1]; }
     const spans = t.parentElement.querySelectorAll('span');
+    t.parentElement.querySelectorAll('input')[1 - i].value = sf[k][1 - i];
     spans[0].textContent = sf[k][0]; spans[1].textContent = sf[k][1];
   }
   if (t.dataset.k) sf[t.dataset.k] = t.checked;
@@ -609,6 +662,7 @@ let renderVersion = 0;
 export function layoutList(rebuild) {
   if (!S.st) return;
   lastFams = visibleFamilies();
+  if (S.superOn) updateSuperCount();
   const st = S.st.settings;
   const size = st.size;
   const lh = st.lineHeight || 1.25;
@@ -843,6 +897,8 @@ export function itemMenu(key, x, y) {
     fams.some(x => x.fam.fixed) ? { label: t('Özgün ada döndür'), action: () => pages.onFixed(revertFixes(fams.flatMap(x => x.fam.styles))) } : null,
     { sep: true },
     !many ? { label: t('Ayrıntılar ve glifler'), icon: 'info', action: () => pages.openDetail(key, fams[0].styles) } : null,
+    fams.length <= 2 ? { label: t('Font eşleştir'), icon: 'type', action: () => pages.openPair(fams) } : null,
+    !many && fam.source === 'local' ? { label: t('Benzer fontlar'), icon: 'sparkle', action: () => pages.openPair(fams, true) } : null,
     many ? { label: t('Karşılaştır'), icon: 'compare', action: () => pages.openCompare(fams) } : null,
     { label: t('CSS’i kopyala'), icon: 'code', action: () => pages.copyCss(fams) },
     { label: t('Dosyaları dışa aktar…'), icon: 'download', action: () => api.exportFonts(ids, many ? 'Swashly' : fam.family).then(r => r && toast(t('{n} dosya dışa aktarıldı', { n: r.count }))) },
@@ -861,6 +917,7 @@ function renderBulk() {
     <button class="btn" data-b="off">${icons.x}${t('Devre dışı')}</button>
     <button class="btn" data-b="fav">${icons.star}${t('Favori')}</button>
     <button class="btn" data-b="col">${icons.collection}${t('Koleksiyona ekle')}</button>
+    ${n <= 2 ? `<button class="btn" data-b="pair">${icons.type}${t('Font eşleştir')}</button>` : ''}
     ${n > 1 ? `<button class="btn" data-b="cmp" title="${esc(t('Seçili aileleri aynı metinle yan yana gösterir'))}">${icons.compare}${t('Karşılaştır')}</button>` : ''}
     <button class="btn" data-b="more">${icons.more}</button>
     <button class="btn ghost" data-b="clear">${t('Seçimi temizle')}</button>`;
@@ -875,6 +932,7 @@ $('#bulkBar').addEventListener('click', e => {
   if (b === 'off') setActive(ids, false);
   if (b === 'fav') toggleFavorite(styles);
   if (b === 'col') collectMenu(fams, e.clientX, e.clientY);
+  if (b === 'pair') pages.openPair(fams);
   if (b === 'cmp') pages.openCompare(fams);
   if (b === 'more') itemMenu([...S.selection][0], e.clientX, e.clientY);
   if (b === 'clear') { S.selection.clear(); updateSelection(); }
@@ -896,7 +954,7 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.key.toLowerCase() === 'g') { e.preventDefault(); const st = S.st.settings; st.view = st.view === 'grid' ? 'list' : 'grid'; saveSettings(); applySettings(); layoutList(true); }
   if (e.ctrlKey && e.key.toLowerCase() === 't') { e.preventDefault(); $('#previewText').focus(); $('#previewText').select(); }
   if (e.ctrlKey && e.key.toLowerCase() === 'b') { e.preventDefault(); $('#railToggle').click(); }
-  if (inInput) return;
+  if (inInput || document.activeElement?.isContentEditable) return;
   if (e.ctrlKey && e.key.toLowerCase() === 'a' && !pages.isOpen()) { e.preventDefault(); lastFams.forEach(x => S.selection.add(x.fam.key)); updateSelection(); }
   if ((e.key === '+' || e.key === '=') && !e.ctrlKey) { bumpSize(4); }
   if (e.key === '-' && !e.ctrlKey) { bumpSize(-4); }

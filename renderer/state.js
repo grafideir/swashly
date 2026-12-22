@@ -1,6 +1,7 @@
 // Paylaşılan durum ve veri işlemleri.
 import { debounce, toast } from './ui.js';
 import { t, LANG } from './i18n.js';
+import { emptyLimits, hasLimits, matches } from './discovery.js';
 
 export const api = window.api;
 
@@ -18,6 +19,7 @@ export const S = {
   view: { type: 'all' },
   glyphResult: null,      // {char, ids:Set}
   query: '',
+  measuring: false,
   superOn: false,
   sf: defaultSuper(),
   selection: new Set(),   // aile anahtarları
@@ -27,7 +29,7 @@ export const S = {
 };
 
 export function defaultSuper() {
-  return { cats: new Set(), thick: [1, 10], width: [1, 10], minStyles: 1, variable: false, italic: false, mono: false, source: 'all', subset: '', designer: '' };
+  return { measures: emptyLimits(), cats: new Set(), thick: [1, 10], width: [1, 10], minStyles: 1, variable: false, italic: false, mono: false, source: 'all', subset: '', designer: '' };
 }
 
 export const famKey = f => f.source + '|' + f.family;
@@ -565,6 +567,7 @@ function superMatch(fam) {
   if (sf.subset && !fam.subsets.includes(sf.subset)) return false;
   if (sf.designer && !fam.designer.toLowerCase().includes(sf.designer.toLowerCase())) return false;
   const r = fam.rep;
+  if (!matches(r, sf.measures)) return false;
   if ((sf.thick[0] > 1 || sf.thick[1] < 10) && !(r.thickness >= sf.thick[0] && r.thickness <= sf.thick[1])) return false;
   if ((sf.width[0] > 1 || sf.width[1] < 10) && !(r.width >= sf.width[0] && r.width <= sf.width[1])) return false;
   return true;
@@ -572,7 +575,7 @@ function superMatch(fam) {
 
 export function superActive() {
   const sf = S.sf, d = defaultSuper();
-  return S.superOn && (sf.cats.size || sf.source !== 'all' || sf.variable || sf.italic || sf.mono || sf.minStyles > 1 || sf.subset || sf.designer ||
+  return S.superOn && (hasLimits(sf.measures) || sf.cats.size || sf.source !== 'all' || sf.variable || sf.italic || sf.mono || sf.minStyles > 1 || sf.subset || sf.designer ||
     sf.thick[0] !== d.thick[0] || sf.thick[1] !== d.thick[1] || sf.width[0] !== d.width[0] || sf.width[1] !== d.width[1]);
 }
 

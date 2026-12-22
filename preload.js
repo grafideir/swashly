@@ -9,6 +9,7 @@ try { lang = ipcRenderer.sendSync('lang') === 'en' ? 'en' : 'tr'; } catch { /* *
 contextBridge.exposeInMainWorld('api', {
   lang,
   init: () => invoke('init'),
+  fillMetrics: () => invoke('font:measure'),
   toggleProvider: (name, on) => invoke('provider:toggle', name, on),
   refreshProvider: () => invoke('provider:refresh'),
   addFolder: paths => invoke('folder:add', paths),
@@ -20,6 +21,7 @@ contextBridge.exposeInMainWorld('api', {
   details: id => invoke('font:details', id),
   fontUrl: id => invoke('font:url', id),
   glyphSearch: (cp, ids) => invoke('glyph:search', cp, ids),
+  missingChars: (id, cps) => invoke('glyph:missing', id, cps),
   exportFonts: (ids, name) => invoke('export:fonts', ids, name),
   exportCss: (css, name) => invoke('export:css', css, name),
   autoFile: () => invoke('auto:file'),

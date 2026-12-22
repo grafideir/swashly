@@ -95,9 +95,17 @@ const scanCachePath = path.join(userDir, 'scan-cache.json');
 let scanCache = {};
 try { scanCache = JSON.parse(fs.readFileSync(scanCachePath, 'utf8')); } catch { /* */ }
 if (!sanitize.isObj(scanCache)) scanCache = {};
+// Büyük kitaplıklarda arka plan ölçümü tarama yazımıyla çakışabilir.
+let cacheWriting = false, cachePending = false;
 const saveScanCache = () => {
+  if (cacheWriting) { cachePending = true; return; }
+  cacheWriting = true;
   const tmp = scanCachePath + '.tmp';
-  fs.writeFile(tmp, JSON.stringify(scanCache), err => { if (!err) fs.rename(tmp, scanCachePath, () => {}); });
+  const done = () => {
+    cacheWriting = false;
+    if (cachePending) { cachePending = false; saveScanCache(); }
+  };
+  fs.writeFile(tmp, JSON.stringify(scanCache), err => err ? done() : fs.rename(tmp, scanCachePath, done));
 };
 
 // Otomatik etkinleştirme klasörlerinin "bilinen dosyalar" tabanı: { [klasör kimliği]: [küçük harfli yol] }.
@@ -465,7 +473,10 @@ const allFonts = () => [...googleFonts, ...localFonts];
 // kendiliğinden etkinleştirilmez.
 function inSyncFolder(p) {
   const sync = store.get('settings').syncFolder;
-  return !!sync && (samePath(sync, p) || within(sync, p));
+  if (!sync) return false;
+  const root = path.resolve(sync).toLowerCase();
+  const target = path.resolve(p).toLowerCase();
+  return target === root || target.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
 }
 // Arayüze giden klasör listesi: autoBlocked saklanmaz, her seferinde hesaplanır.
 const foldersView = () => store.get('folders').map(f => ({ ...f, autoBlocked: inSyncFolder(f.path) }));
@@ -483,7 +494,8 @@ async function autoActivateNew(folderId) {
   saveAutoKnown();
   if (!Array.isArray(known)) return 0; // ilk kez: yalnızca taban kaydedilir
   const old = new Set(known);
-  const fresh = new Set(files.filter(f => !old.has(f)));
+  // Üst klasör otomatik olsa bile içindeki eşitleme klasörü pasif kalır.
+  const fresh = new Set(files.filter(f => !old.has(f) && !inSyncFolder(f)));
   if (!fresh.size) return 0;
   const active = new Set(store.get('active'));
   const ids = localFonts.filter(f => f.folderId === folderId && fresh.has(path.resolve(f.path).toLowerCase()) && !active.has(f.id) && !activation.isSystemFont(f.path)).map(f => f.id);
@@ -735,6 +747,19 @@ const SETTABLE = {
 };
 
 function registerIpc() {
+  // Arayüz yol iletmez. Yalnız son taramada bulunan yerel dosyaları oku.
+  const measuring = new WeakMap();
+  handle('font:measure', () => {
+    const fonts = localFonts;
+    if (!measuring.has(fonts)) {
+      const task = scanner.fillMetrics(fonts, scanCache).then(rows => {
+        if (rows.length) saveScanCache();
+        return rows;
+      }).finally(() => measuring.delete(fonts));
+      measuring.set(fonts, task);
+    }
+    return measuring.get(fonts);
+  });
   handle('init', async () => {
     googleFonts = store.get('providers').google !== false ? await google.loadCatalog() : [];
     await scanAll();
@@ -833,6 +858,15 @@ function registerIpc() {
     const f = typeof id === 'string' && fontIndex.get(id);
     if (!f) return null;
     return fontUrl(await fileForFont(f));
+  });
+
+  handle('glyph:missing', (_e, id, cps) => {
+    const f = typeof id === 'string' && fontIndex.get(id);
+    if (!f || f.source !== 'local' || !Array.isArray(cps) || cps.length > 512) return null;
+    for (const cp of cps) {
+      if (!Number.isInteger(cp) || cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return null;
+    }
+    return scanner.missingChars(f.path, f.index, cps);
   });
 
   handle('glyph:search', async (_e, cps, onlyIds) => {

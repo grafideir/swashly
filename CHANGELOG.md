@@ -5,6 +5,24 @@ oluşturulur; dosya boyutu ve SHA-256 değeri derleme sırasında eklenir. Yeni 
 buraya bir bölüm ekleyin, `package.json` içindeki sürümü güncelleyin, sonra etiketi gönderin
 (ayrıntılar README'nin "Sürüm yayınlama" bölümünde).
 
+## [1.6.0] – Font eşleştirme, benzer fontlar ve yerel ölçüler
+
+### Yenilikler
+- **Font eşleştirme.** Ctrl ile iki aile seçip **Font eşleştir** düğmesine tıklayın. Başlık ve gövde metnini kendiniz yazabilir, stilleri ve boyutları ayrı ayrı değiştirebilirsiniz. Fontların yerini değiştirin, satır aralığını ayarlayın ve açık ya da koyu zeminde deneyin. Örnek metin yalnızca bu oturumda kalır.
+- **Benzer fontlar.** Yerel bir aileye sağ tıklayın. En az iki ortak ölçüye göre sıralanan önerileri kendi metninizle üçer üçer inceleyin. Bir karta tıkladığınızda yalnızca seçtiğiniz başlık veya gövde fontu değişir.
+- **Metnime uygun.** Başlık veya gövde metninin tüm karakterlerini içeren yerel önerileri süzün. Yeni sayfaya geçtikçe fontlar benzerlik sırasına göre denetlenir.
+- **Geri al ve yinele.** Eşleştirme ekranındaki üst oklarla son 20 font seçimi arasında geçiş yapın. Yazınız ve görünüm ayarlarınız korunur.
+- **Eksik karakterler.** Başlık ve gövdede seçtiğiniz yerel stiller ile öneri kartları, metninizdeki hangi işaretleri içermediklerini gösterir. Her metinde 512 farklı karaktere kadar denetim yapılır.
+- **Yerel font ölçüleri.** Filtrelerde küçük x harfinin yüksekliği, ortalama harf genişliği ve ince ile kalın çizgi arasındaki fark için sınır koyabilirsiniz. Eski kitaplıkta eksik ölçüler arka planda tamamlanır.
+
+### English
+- **Font pairing.** Ctrl-click two families and choose **Pair fonts**. Type a headline and body text, set their styles and sizes separately, swap the fonts, adjust line spacing and try both light and dark backgrounds. Preview text lasts for the current session only.
+- **Similar fonts.** Right-click a local family and browse suggestions three at a time using your own text. Suggestions are ranked by at least two shared measurements. A click changes only the selected heading or body font.
+- **Supports my text.** Limit local suggestions to fonts that contain every character in the heading or body. More fonts are checked in similarity order as you browse.
+- **Undo and redo.** Use the top arrows in Font pairing to revisit up to 20 font choices without changing your text or layout.
+- **Missing characters.** See which characters are missing from the local styles used for your heading, body and suggestions. Each text is checked for up to 512 distinct characters.
+- **Local measurements.** Filter by x-height, average letter width and stroke contrast. Missing measurements in existing libraries are filled in the background.
+
 ## [1.5.0] – Klasör ağacı, alt koleksiyonlar, aile adını düzeltme
 
 ### Yenilikler
