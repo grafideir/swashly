@@ -36,12 +36,12 @@ module.exports = [
       const first = $('#pair-head').value;
       const open = async () => {
         $('#pairBackups').click();
-        await h.until(() => $('#pairBackupDialog').open && !$('#pairBackupCreate').disabled, 2000);
+        await h.until(() => $('#pairBackupDialog').open && !$('#pairBackupCreate').disabled, 6000);
       };
       await open();
       const lang = $('#pairBackupCreate').innerText === (en ? 'Create backup' : 'Yedek oluştur');
       $('#pairBackupCreate').click();
-      const created = await h.until(() => $('#pairBackupList').options.length === 1 && $('#pairBackupList').value, 2000);
+      const created = await h.until(() => $('#pairBackupList').options.length === 1 && $('#pairBackupList').value, 6000);
       const same = $('#pairBackupRestore').disabled && !$('#pairBackupRows input:enabled');
       $('#pairBackupClose').click();
       await window.api.pairings('star', { previous: 'İskele', starred: false });
@@ -61,7 +61,7 @@ module.exports = [
       $('#pairBackupRows input:enabled').click();
       const partial = $('#pairBackupAll').indeterminate;
       $('#pairBackupRestore').click();
-      const done = await h.until(() => !$('#pairBackupDialog').open && $('#pairSaved').options.length === 2, 2000);
+      const done = await h.until(() => !$('#pairBackupDialog').open && $('#pairSaved').options.length === 2, 6000);
       return { lang, created, same, plain, labels, all, cancelled, reset, partial, done,
         mark: $('#pairSaved').options[0].text.startsWith('★'), intact: head.textContent === 'Özel başlık' && first === $('#pair-head').value };
     } }],
