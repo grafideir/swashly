@@ -73,8 +73,13 @@ export async function checkCoverage(el, font, cps, read = window.api.missingChar
 
   const missing = cps.filter(cp => !known.get(cp));
   if (!missing.length) return showSupported(el);
-  const list = missing.slice(0, 6).map(cp => String.fromCodePoint(cp)).join(' ');
-  const more = missing.length > 6 ? '  +' + (missing.length - 6) : '';
+  const { list, codes } = missingDetails(missing);
+  show(el, 'missing', t('Eksik karakterler') + ' · ' + list, codes);
+}
+
+export function missingDetails(missing, max = 6) {
+  const list = missing.slice(0, max).map(cp => String.fromCodePoint(cp)).join(' ');
+  const more = missing.length > max ? '  +' + (missing.length - max) : '';
   const codes = missing.map(cp => String.fromCodePoint(cp) + ' U+' + cp.toString(16).toUpperCase().padStart(4, '0'));
-  show(el, 'missing', t('Eksik karakterler') + ' · ' + list + more, codes.join('  ·  '));
+  return { list: list + more, codes: codes.join('  ·  ') };
 }

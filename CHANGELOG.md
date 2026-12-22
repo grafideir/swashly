@@ -5,6 +5,30 @@ oluşturulur; dosya boyutu ve SHA-256 değeri derleme sırasında eklenir. Yeni 
 buraya bir bölüm ekleyin, `package.json` içindeki sürümü güncelleyin, sonra etiketi gönderin
 (ayrıntılar README'nin "Sürüm yayınlama" bölümünde).
 
+## [1.7.0] – Kayıtlı font çiftleri ve yan yana karşılaştırma
+
+### Yenilikler
+- **Çifti kaydet.** Başlık ve gövde stillerini boyutları, satır aralığı ve zeminle birlikte adlandırıp saklayın. Çiftler bu bilgisayarda kalır. Örnek metin çift kaydına girmez.
+- **Galeri.** Kayıtlı çiftleri ad, font ve stile göre arayın. Yerel fontları kendi yazınızla altışarlı kartlarda görün. Eksik fontu olan çiftleri süzüp yalnızca kayıp stilleri değiştirin.
+- **Yıldızlılar ve metin uyumu.** Beğendiğiniz çiftlere yıldız ekleyin. Galeri kartlarında başlıkta ve gövdede eksik işaretleri görün. **Metnime uygun** ile yazınızı destekleyen yerel çiftleri bulun.
+- **Yedekler.** Kayıtlı çiftleriniz ve yıldızlarınız için bu bilgisayarda beş yedek tutabilirsiniz. Geri getireceğiniz çiftleri ve yıldızları seçin. Aynı adlı farklı tasarımlar ayrı kopyalar halinde saklanır.
+- **Karşılaştır.** Kayıtlı çiftle geçerli seçimi yan yana görün. Metni değiştirdiğinizde iki önizleme de güncellenir. Dar pencerede tasarımlar alt alta gelir. Kayıtlı yerel stillerde eksik harfler ayrıca gösterilir.
+- **Görsel al.** Tek tasarımı veya yan yana karşılaştırmayı gerçek boyutta inceleyin, PNG olarak kaydedin ya da panoya kopyalayın. Font adlarını ve boyutlarını ekleyebilir veya tek tasarımda yalnızca yazıyı saydam zeminle alabilirsiniz.
+- **Görsel düzeni.** Tek tasarımda kare, dikey gönderi, hikâye veya yatay ölçülerden birini seçin. Altı palet veya kendi renklerinizle metni hizalayın. Yazı gerektiğinde küçülür. Kontrast düşükse veya metin sığmazsa uyarı alırsınız. Aynı sayfada son düzeni yeni yazıya uygulayabilirsiniz.
+- **Düzenlerim.** Tekli görseller için en fazla 24 düzeni adlandırıp bu bilgisayarda saklayın. Kendi metninizle altı önizlemeyi bir arada görün. Bir tıkla düzen uygulayın veya önceki ayarlara dönün. Güncelleme ve silme onay gerektirir.
+- **Uygula ve geri al.** Kaydettiğiniz font çiftini metninize uygulayın veya tek adımda önceki seçime dönün. Bir font eksikse mevcut seçiminiz korunur. Çiftleri yeniden adlandırabilir ve font dosyalarına dokunmadan silebilirsiniz.
+
+### English
+- **Save pair.** Name a heading and body combination and keep both styles, sizes, line spacing and background on this computer. Your preview text is never saved with the pair.
+- **Gallery.** Search saved pairs by name, font and style. Preview your text in local fonts on six cards per page. Filter pairs with missing fonts and replace only the missing styles.
+- **Stars and text support.** Star your favorite pairs. Gallery cards flag missing characters separately for the heading and body. Select **Supports my text** to find local pairs that cover both.
+- **Backups.** Keep up to five local backups of your saved pairs and stars. Choose which pairs and stars to restore. Different designs with the same name are kept as separate copies.
+- **Compare.** See the current design and a saved pair side by side. Both previews update as you type and stack in narrow windows. Missing characters in saved local styles are flagged separately.
+- **Export image.** Inspect a design or a side-by-side comparison at actual size, save it as a PNG or copy it to the clipboard. Include font names and sizes, or export just the text on a transparent background for a single design.
+- **Image layout.** Choose square, portrait post, story or landscape dimensions for a single design. Align your text and use one of six palettes or your own colors. Text scales down as needed. Warnings highlight low contrast or text that still does not fit. Reuse the last layout on the same pairing page.
+- **My layouts.** Save up to 24 named layouts for single images on this computer. Preview six at a time using your current text. Click to apply a layout or undo the last selection. Updating or deleting a layout requires confirmation.
+- **Apply and undo.** Apply a saved font pair to your text or return to the previous selection in one step. If a font is missing, your current selection stays intact. Rename or delete pairs without changing any font files.
+
 ## [1.6.0] – Font eşleştirme, benzer fontlar ve yerel ölçüler
 
 ### Yenilikler

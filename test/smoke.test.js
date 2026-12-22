@@ -1,5 +1,6 @@
 // Temel işlevler: açılış, tarama, etkinleştirme, ayrıntılar, kopyalama, CSS.
 const path = require('path');
+const fs = require('fs');
 const { uniqueFonts } = require('./fixtures');
 
 module.exports = {
@@ -52,7 +53,7 @@ module.exports = {
       }
     }
   ],
-  check(r, t, { vars }) {
+  check(r, t, { vars, userData }) {
     const boot = t.step(r, 0, 'açılış');
     t.ok(boot.ok, 'uygulama açıldı');
     t.equal(JSON.stringify(boot.local), JSON.stringify(vars.families), 'klasördeki 3 font bulundu');
@@ -65,7 +66,9 @@ module.exports = {
     t.ok(act.off === false, 'font devre dışı bırakıldı');
     t.ok(/\.ttf/.test(t.step(r, 2, 'bilgi sekmesi').info || ''), 'Bilgi sekmesi dosya yolunu gösteriyor');
     const misc = t.step(r, 3, 'kopyalama ve CSS');
-    t.ok(misc.copied === true, 'panoya kopyalama çalışıyor');
+    t.ok(misc.copied === true, 'kopyalama kabul edildi');
+    const capture = path.join(userData, 'test-clipboard.txt');
+    t.ok(fs.existsSync(capture) && fs.readFileSync(capture, 'utf8') === 'GFL test', 'metin yalnızca geçici test panosuna yazılmalı');
     t.ok(misc.expected > 0 && misc.rules === misc.expected, `üretilen CSS geçerli: stil başına @font-face + aile başına sınıf (${misc.rules}/${misc.expected})`);
   }
 };

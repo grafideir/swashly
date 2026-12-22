@@ -18,6 +18,7 @@ const EN = {
   'Dışa aktarılacak klasörü seç': 'Choose a folder to export to',
   'Dışa aktarılıyor': 'Exporting',
   'CSS kaydet': 'Save CSS',
+  'PNG kaydet': 'Save PNG',
   'Belgedeki fontları etkinleştir': 'Activate fonts used in a document',
   'Tasarım belgeleri': 'Design documents',
   'Tümü': 'All files',

@@ -1,6 +1,8 @@
 const s = (d, extra = '') => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
 
 export const icons = {
+  pencil: s('<path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/>'),
+  trash: s('<path d="M3 6h18M9 6V3h6v3M5.5 6l1 15h11l1-15M10 10v7M14 10v7"/>'),
   caretDown: '<svg viewBox="0 0 10 10" width="10" height="10"><path d="M2 3.5 5 6.5 8 3.5" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>',
   caretUp: '<svg viewBox="0 0 10 10" width="10" height="10"><path d="M2 6.5 5 3.5 8 6.5Z" fill="currentColor"/></svg>',
   tri: '<svg viewBox="0 0 10 10" width="9" height="9"><path d="M1.5 7 5 3 8.5 7Z" fill="currentColor"/></svg>',

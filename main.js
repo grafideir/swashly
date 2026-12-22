@@ -8,6 +8,9 @@ const scanner = require('./src/scanner');
 const activation = require('./src/activation');
 const sanitize = require('./src/sanitize');
 const organize = require('./src/organize');
+const { createPairings } = require('./src/pairings');
+const { createLayouts } = require('./src/image-layouts');
+const { exportImage } = require('./src/pair-image');
 const { migrateUserData, LEGACY_NAME } = require('./src/migrate');
 const lang = require('./src/lang');
 
@@ -747,6 +750,11 @@ const SETTABLE = {
 };
 
 function registerIpc() {
+  const layouts = createLayouts(path.join(userDir, 'image-layouts.json'));
+  handle('image-layouts', (_e, action, data) => layouts(action, data));
+  const pairings = createPairings(path.join(userDir, 'pairings.json'), fontIndex);
+  handle('pairings', (_e, action, data) => pairings(action, data));
+
   // Arayüz yol iletmez. Yalnız son taramada bulunan yerel dosyaları oku.
   const measuring = new WeakMap();
   handle('font:measure', () => {
@@ -912,6 +920,21 @@ function registerIpc() {
     return { dir, count };
   });
 
+  handle('export:pair-image', (_e, action, data) => exportImage(action, data, () => {
+    // Denemeler kayıt penceresi açmaz, gerçek panoya yazmaz.
+    if (TEST) return {
+      canceled: TEST.pairImage === 'cancel',
+      filePath: path.join(userDir, TEST.pairImage === 'error' ? 'missing' : '', 'pair-test.png')
+    };
+    return dialog.showSaveDialog(win, {
+      title: M('PNG kaydet'), defaultPath: 'Swashly.png', filters: [{ name: 'PNG', extensions: ['png'] }]
+    });
+  }, async items => {
+    if (!TEST) return clipboard.write(items);
+    const blob = await items[0].getType('image/png');
+    await fs.promises.writeFile(path.join(userDir, 'pair-clipboard.png'), new Uint8Array(await blob.arrayBuffer()));
+  }));
+
   handle('export:css', async (_e, css, name) => {
     if (typeof css !== 'string' || css.length > 10 * 1024 * 1024) return null;
     const base = sanitize.cleanStr(typeof name === 'string' ? name : '', 100).replace(/[\\/:*?"<>|]/g, '_') || 'fonts';
@@ -999,10 +1022,11 @@ function registerIpc() {
   handle('update:releases', () => openExternalSafe(RELEASES_URL));
   handle('startup:status', () => startupStatus());
   handle('startup:set', (_e, on) => setStartup(on));
-  // Pano yazımı ana süreçte: sandbox ve izin kısıtlamalarından etkilenmez, yalnızca metin.
-  handle('clipboard:write', (_e, text) => {
+  // Görsel denemesinde olduğu gibi test metni de yalnızca geçici profilde kalır.
+  handle('clipboard:write', async (_e, text) => {
     if (typeof text !== 'string' || text.length > 10 * 1024 * 1024) return false;
-    clipboard.writeText(text);
+    if (TEST) await fs.promises.writeFile(path.join(userDir, 'test-clipboard.txt'), text);
+    else await clipboard.writeText(text);
     return true;
   });
 

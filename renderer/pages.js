@@ -927,6 +927,14 @@ export function showHelp() {
     ['Tümünü seç', 'Ctrl+A'], ['Çoklu seçim', 'Ctrl+tık / Shift+tık'], ['Boyutu büyüt / küçült', '+ / −'], ['Kapat / geri', 'Esc']];
   const tips = [
     '• Ctrl ile iki aile seçip “Font eşleştir”e tıklayın. Kendi başlığınızı ve gövde metninizi önizlemeye yazın.',
+    '• “Çifti kaydet” ile tasarımınıza ad verin. Kayıtlı bir çifti seçip “Karşılaştır” ile aynı yazıyı iki farklı tasarımda görün.',
+    '• “Galeri”de çift adı, font veya stil arayın. “Eksik fontu olanlar” ile dosyası taşınmış çiftleri bulup yeni stil seçin.',
+    '• Kartın yıldızına tıklayın. “Yıldızlılar” ve “Metnime uygun” birlikte seçilirse yalnızca başlık ve gövde yazınızı destekleyen yıldızlı yerel çiftler görünür.',
+    '• “Yedekler” ile çiftlerinizi ve yıldızlarınızı saklayın. Geri getirmek istediklerinizi listeden seçin.',
+    '• “Görsel al” ile yazınızı PNG olarak kaydedin veya kopyalayın. Yan yana çıktı için önce “Karşılaştır”ı açın.',
+    '• Tek tasarımda kare, dikey gönderi, hikâye veya yatay boyutu seçin. Renkleri ve hizalamayı değiştirmek için “Yan yana” seçimini kaldırın.',
+    '• Tek görselde “Düzeni kaydet” ile ayarlarınıza ad verin. “Düzenlerim” bölümünde kendi yazınızla önizleyip uygulayın.',
+    '• Aynı eşleştirme ekranında “Son düzeni kullan” ile en son kaydettiğiniz veya kopyaladığınız tek görselin ayarlarını yeni metne uygulayın.',
     '• “Metnime uygun” ile tüm karakterleri içeren önerileri bulun. Üstteki oklarla font seçimlerini geri alın veya yineleyin.',
     '• Öneri kartlarında kendi metninizi okuyun. Turuncu uyarı yerel fontta eksik olan işaretleri gösterir. Oklarla diğer önerilere geçin.',
     '• Yerel bir aileye sağ tıklayıp “Benzer fontlar”ı açın. Filtreler ile harf yüksekliği, genişliği ve çizgi farkını sınırlayın.',

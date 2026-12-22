@@ -1,11 +1,12 @@
-// İki metin ve seçimleri yalnız bu oturumda tutulur. Yazılan metin ne
-// kitaplığa kaydedilir ne de önizleme için font isteklerine eklenir.
+// Örnek metin oturumda kalır. Kayıtlı çiftlere ve font isteklerine eklenmez.
 import { S, famKey } from './state.js';
 import { $, $$, esc, debounce } from './ui.js';
 import { sampleChars, checkCoverage, textMatches, showSupported } from './coverage.js';
 import { t, LOCALE } from './i18n.js';
 import { ensureFace } from './fontload.js';
 import { icons } from './icons.js';
+import { savedControls, referencePaper, mountPairs } from './pair-saved.js';
+import { imageDialog, mountImage } from './pair-image.js';
 import { emptyLimits, hasLimits, measureFields, metricText, similar, updateLimits } from './discovery.js';
 
 const roles = ['head', 'body'];
@@ -15,7 +16,7 @@ const samples = {
   body: t('Gün doğarken iskeleye ilk vapur yanaştı. Çay bardaklarının şıngırtısı martı seslerine karıştı. İstanbul henüz uyanıyordu.')
 };
 const order = new Intl.Collator(LOCALE, { numeric: true });
-let session;
+let session, saved;
 
 function initial(head, body) {
   return {
@@ -57,6 +58,7 @@ function markup() {
     <button class="btn ghost" id="pairReset">${icons.reset}${t('Sıfırla')}</button>
   </div>
   <div class="page-body"><div class="pair-wrap">
+    ${savedControls()}
     <div class="pair-controls">
       ${roleControls('head')}
       <button class="btn" id="pairSwap" title="${esc(t('Yer değiştir'))}" aria-label="${esc(t('Yer değiştir'))}">⇄</button>
@@ -66,12 +68,18 @@ function markup() {
       <label for="pairLeading">${t('Satır aralığı')}</label>
       <input type="range" id="pairLeading" min=".8" max="2.5" step=".05">
       <output for="pairLeading" id="pairLine"></output>
+      <button class="btn" id="pairImage" aria-haspopup="dialog">${icons.download}${t('Görsel al')}</button>
     </div>
-    <article id="pairPaper">
-      <div class="pair-kicker">${t('Kent defteri')}<i></i> 01</div>
+    ${imageDialog()}
+    <div id="pairSpread">
+    <article class="pair-paper" id="pairPaper">
+      <div class="pair-kicker"><span>${t('Kent defteri')}</span><span>${t('Geçerli seçim')}</span><i></i> 01</div>
       <div data-pair-text="head" aria-describedby="pair-status-head" contenteditable="plaintext-only" role="textbox" aria-label="${t('Başlık metni')}" spellcheck="false"></div>
       <div data-pair-text="body" aria-describedby="pair-status-body" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="${t('Gövde metni')}" spellcheck="false"></div>
+      <div class="pair-caption"></div>
     </article>
+    ${referencePaper()}
+    </div>
     <div class="pair-similar">
       <h2>${icons.sparkle}${t('Benzer fontlar')}</h2>
       <select id="pairTarget" aria-label="${esc(t('Benzerini bul'))}">
@@ -149,8 +157,8 @@ function updateRole(role) {
   preview(role);
 }
 
-// Yalnızca font kimliklerini ve öneri sırasını sakla. Yazılar ve görünüm ayarları
-// geri alma sırasında değişmez. Klavyede metnin kendi geri alması korunur.
+// Sıradan seçimlerde yalnız fontlar ve öneri sırası geri alınır.
+// Bir çift uygulanırken değişen görünüm de aynı adımda saklanır.
 function historyButtons() {
   const undo = $('#pairUndo'), redo = $('#pairRedo');
   const focused = document.activeElement;
@@ -160,32 +168,41 @@ function historyButtons() {
   if (focused === redo && redo.disabled && !undo.disabled) undo.focus({ preventScroll: true });
 }
 
-function selection() {
-  return { ids: session.ids, start: session.start };
+function selection(withDesign) {
+  const { ids, start, size, leading, dark } = session;
+  return { ids: { ...ids }, start, design: withDesign ? { size: { ...size }, leading, dark } : null };
 }
 
-function setFonts(ids, start = 0) {
+function setFonts(ids, start = 0, design) {
   const changed = roles.filter(role => session.ids[role] !== ids[role]);
-  if (!changed.length) return;
-  session.ids = ids;
+  session.ids = { ...ids };
+  if (design) {
+    session.size = { ...design.size };
+    session.dark = design.dark;
+    session.leading = design.leading;
+    applyDesign();
+  }
   changed.forEach(updateRole);
+  saved.updateCaption();
   historyButtons();
-  suggestions(start);
+  if (changed.length) suggestions(start);
 }
 
-function choose(ids) {
-  if (roles.every(role => session.ids[role] === ids[role])) return;
-  session.past.push(selection());
+function choose(ids, design) {
+  const layoutChanged = design && (session.dark !== design.dark || session.leading !== design.leading ||
+    roles.some(r => session.size[r] !== design.size[r]));
+  if (!layoutChanged && roles.every(role => session.ids[role] === ids[role])) return;
+  session.past.push(selection(layoutChanged));
   if (session.past.length > 20) session.past.shift();
   session.future.length = 0;
-  setFonts(ids);
+  setFonts(ids, 0, design);
 }
 
 function restore(from, to) {
   if (!from.length) return;
-  to.push(selection());
-  const { ids, start } = from.pop();
-  setFonts(ids, start);
+  const { ids, start, design } = from.pop();
+  to.push(selection(!!design));
+  setFonts(ids, start, design);
 }
 
 function pruneHistory() {
@@ -194,7 +211,7 @@ function pruneHistory() {
     let newer = session.ids;
     for (let i = stack.length - 1; i >= 0; i--) {
       const { ids } = stack[i];
-      if (roles.some(r => !S.byId.has(ids[r])) || roles.every(r => ids[r] === newer[r])) stack.splice(i, 1);
+      if (roles.some(r => !S.byId.has(ids[r])) || (!stack[i].design && roles.every(r => ids[r] === newer[r]))) stack.splice(i, 1);
       else newer = ids;
     }
   }
@@ -348,26 +365,34 @@ function fillChoices() {
     control('family', role).innerHTML = options;
     updateRole(role);
   }
+  saved.refresh();
   suggestions();
 }
 
-function applySession() {
+function applyDesign() {
   for (const role of roles) {
-    const el = control('text', role);
-    el.textContent = session.text[role];
     control('size', role).value = session.size[role];
     applySize(role);
   }
   $('#pairPaper').classList.toggle('dark', session.dark);
   $('#pairTheme').setAttribute('aria-pressed', session.dark);
-  $('#pairTarget').value = session.target;
   $('#pairLeading').value = session.leading;
+}
+
+function applySession() {
+  for (const role of roles) control('text', role).textContent = session.text[role];
+  $('#pairTarget').value = session.target;
+  applyDesign();
   fillChoices();
 }
 
 // Yalnız seçimler ve öneriler yenilenir. Yazı alanları ve imleç yerinde kalır.
 export function refreshPair(back) {
-  if (!S.families.length) { back(); return; }
+  if (!S.families.length) {
+    for (const dialog of $$('#pairPage dialog[open]').reverse()) dialog.close();
+    back();
+    return;
+  }
   for (const role of roles) {
     if (!face(role)) session.ids[role] = S.families[0].rep.id;
   }
@@ -393,6 +418,8 @@ export function renderPair(selected, focusSimilar, back) {
   const defaults = { ...session.ids };
   const page = $('#pairPage');
   page.innerHTML = markup();
+  saved = mountPairs(() => session, pair => choose(pair.ids, pair));
+  mountImage(() => session, saved.reference);
   $('#pairBack').onclick = back;
   $('#pairTheme').onclick = e => {
     session.dark = $('#pairPaper').classList.toggle('dark');
@@ -402,6 +429,7 @@ export function renderPair(selected, focusSimilar, back) {
   $('#pairRedo').onclick = () => restore(session.future, session.past);
   $('#pairSwap').onclick = () => choose({ head: session.ids.body, body: session.ids.head });
   $('#pairReset').onclick = () => {
+    saved.closeComparison();
     const fallback = S.families[0];
     session = initial(fallback, fallback);
     for (const role of roles) if (S.byId.has(defaults[role])) session.ids[role] = defaults[role];
@@ -421,6 +449,7 @@ export function renderPair(selected, focusSimilar, back) {
       if (size.value && size.validity.valid) {
         session.size[role] = size.valueAsNumber;
         applySize(role);
+        saved.updateCaption();
       }
     };
     size.onchange = () => { size.value = session.size[role]; };
@@ -435,6 +464,7 @@ export function renderPair(selected, focusSimilar, back) {
     }, 180);
     text.oninput = () => {
       session.text[role] = text.textContent;
+      saved.updateText(role);
       if (session.match && session.target === role) {
         // Eski metnin kartları bekleme sırasında seçilemesin.
         searchId++;
