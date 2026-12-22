@@ -63,7 +63,7 @@ const DEFAULTS = {
   fixes: {},            // aile adı düzeltmeleri { taşınabilir anahtar: { f?, s?, t } } — yalnızca Swashly'de görünür
   providers: { google: true },
   settings: {
-    theme: 'system', previewText: 'The quick brown fox jumps over the lazy dog.', size: 42,
+    theme: 'system', effects: 'studio', previewText: 'The quick brown fox jumps over the lazy dog.', size: 42,
     view: 'list', align: 'left', invert: false, color: '', bg: '', sort: 'az',
     sidebar: true, syncFolder: '', watchFolder: '', autoActivate: true, checkUpdates: true, lastVersion: '', sectionsClosed: {},
     lang: 'auto', tray: true, trayHintShown: false, lineHeight: 1.25, deactivateOnQuit: false,
@@ -1143,9 +1143,9 @@ function fontUrl(file) {
 
 // Pencerenin ilk boyanan rengi temaya uysun: açık temada açılışta koyu bir kare görünmesin.
 function windowBackground(theme) {
-  if (theme === 'light') return '#eef0f3';
-  if (theme === 'paper') return '#e9e3d6';
-  if (theme === 'system') return nativeTheme.shouldUseDarkColors ? '#141414' : '#eef0f3';
+  if (theme === 'light') return '#ece7dc';
+  if (theme === 'paper') return '#efe9db';
+  if (theme === 'system') return nativeTheme.shouldUseDarkColors ? '#141414' : '#ece7dc';
   return '#141414';
 }
 

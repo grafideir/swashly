@@ -170,6 +170,7 @@ function settings(v, defaults) {
   if (isObj(s.sectionsClosed)) for (const [k, b] of Object.entries(s.sectionsClosed)) if (!FORBIDDEN_KEYS.has(k) && isBool(b)) closed[k.slice(0, 40)] = b;
   return {
     theme: pick('theme', oneOf(['system', 'dark', 'light', 'midnight', 'nord', 'rose', 'forest', 'paper'])),
+    effects: pick('effects', oneOf(['plain', 'studio', 'vivid'])),
     previewText: typeof s.previewText === 'string' ? s.previewText.slice(0, 2000) : d.previewText,
     size: Number.isFinite(s.size) ? Math.min(200, Math.max(8, Math.round(s.size))) : d.size,
     view: pick('view', oneOf(['list', 'grid'])),

@@ -43,6 +43,15 @@ if (-not ($manifest.Package.Capabilities.ChildNodes | Where-Object { $_.Name -eq
 foreach ($logo in 'StoreLogo', 'Square44x44Logo', 'Square150x150Logo', 'Wide310x150Logo') {
   if (-not ($files -match "^assets/$logo\.png$")) { $errors += "Pakette assets/$logo.png yok." }
 }
+if (-not ($files -contains 'resources.pri')) {
+  $errors += 'Pakette resources.pri yok; arkaplansız görev çubuğu ikonları Windows tarafından kullanılmaz.'
+}
+foreach ($sz in 16, 24, 32, 48, 256) {
+  foreach ($variant in 'altform-unplated', 'altform-lightunplated') {
+    $name = "assets/Square44x44Logo.targetsize-${sz}_${variant}.png"
+    if (-not ($files -contains $name)) { $errors += "Pakette $name yok." }
+  }
+}
 if ($errors) { throw ("Store paketi hatalı:`n - " + ($errors -join "`n - ")) }
 
 $size = (Get-Item $Path).Length

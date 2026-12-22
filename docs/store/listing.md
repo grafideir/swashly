@@ -34,9 +34,13 @@ Swashly, fontlarınızı Windows'a kurmadan etkinleştirir. Google Fonts katalo�
 • Lisans bilgisi: fonttaki lisans metni, gömme izni ve Türkçe desteği.
 • Otomatik etkinleştirme: PSD, AI, PDF, SVG, IDML, HTML ve CSS belgelerindeki fontları bulup açar.
 • Koleksiyonları OneDrive, Google Drive ya da Dropbox klasörüyle bilgisayarlar arasında eşitleme.
-• Yedi renk teması.
+• Font çiftlerini kaydedin, kendi metninizle karşılaştırın ve tasarımınızı PNG olarak dışa aktarın.
+• Sekiz tema arasından seçim yapın. Işık ve hareket düzeyini Sade, Stüdyo veya Canlı olarak ayarlayın.
 
-Hesap, reklam ya da veri toplama yoktur. Kaynak kodu GitHub'da MIT lisansıyla açıktır.
+Hesap, reklam ya da veri toplama yoktur. Kaynak kodu GitHub'da MIT lisansıyla açıktır. Arayüz Türkçe ve İngilizce kullanılabilir.
+
+**Bu sürümdeki yenilikler (1.8.0)**
+Swashly’nin simgesi, yazı tipleri ve düğmeleri yenilendi. Ayarlar › Görünüm bölümünde üç ışık ve hareket düzeyinden birini seçebilirsiniz. Swashly, Windows’ta animasyonları kapattığınızda seçiminizi saklar ve hareketleri durdurur. Açık ve koyu görev çubukları için arka plansız simgeler eklendi.
 
 **Özellikler (Product features, her satır ayrı)**
 Fontları Windows'a kurmadan etkinleştirme
@@ -68,9 +72,13 @@ Swashly activates fonts without installing them into Windows. It brings the Goog
 • License info: the license text in the font, embedding permissions and language support.
 • Auto-activation: finds and activates the fonts used in PSD, AI, PDF, SVG, IDML, HTML and CSS files.
 • Sync collections between computers through a OneDrive, Google Drive or Dropbox folder.
-• Seven color themes.
+• Save font pairs, compare them using your own text and export your design as a PNG.
+• Choose from eight themes and set light and motion to Minimal, Studio or Vivid.
 
-No accounts, no ads, no data collection. The source code is on GitHub under the MIT License. The interface is in Turkish.
+No accounts, no ads, no data collection. The source code is on GitHub under the MIT License. The interface is available in Turkish and English.
+
+**What's new in this version (1.8.0)**
+Swashly has a new icon, typography and buttons. Choose one of three light and motion levels under Settings › Appearance. When you turn off animations in Windows, Swashly remembers your choice and pauses motion. The app now includes unplated icons for light and dark taskbars.
 
 **Product features**
 Activate fonts without installing them
@@ -101,4 +109,4 @@ font manager, fonts, google fonts, typography, font activation, glyphs, typeface
 
 **Notes for certification** (İngilizce; Partner Center'da sol menüdeki **Additional Testing Information** sayfasına girilir):
 
-> No account or sign-in is needed. To test the main feature: start the app, wait for the Google Fonts catalog to load, find a family (e.g. "Pacifico") and turn on its switch. Then open Paint (Text tool) or Microsoft Word: the font is listed and usable. Turning the switch off removes it again. The app's own update checker is disabled in the Store build; updates come from the Store. The interface is in Turkish.
+> No account or sign-in is needed. Start the app, wait for the Google Fonts catalog to load, find a family such as Pacifico and turn on its switch. Open the Text tool in Paint or open Microsoft Word and select the font. Turning the switch off removes it again. Updates come from the Store. The app's own update checker is disabled in the Store build. The interface is available in Turkish and English.

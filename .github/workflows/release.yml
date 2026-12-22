@@ -10,21 +10,23 @@ on:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     defaults:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Etiket, sürüm ve sürüm notunu denetle
         id: meta
@@ -38,13 +40,19 @@ jobs:
           }
           "version=$v" >> $env:GITHUB_OUTPUT
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
 
       - name: Bağımlılıkları kur
         run: npm ci
+
+      - name: Uygulama bileşenlerinde orta ve üstü riskleri denetle
+        run: npm audit --omit=dev --audit-level=moderate
+
+      - name: Derleme bileşenleri dahil yüksek ve kritik riskleri denetle
+        run: npm audit --include=dev --audit-level=high
 
       - name: Testler
         run: npm test
@@ -53,7 +61,7 @@ jobs:
         run: npm run dist
 
       - name: Paketlenmiş uygulamada testler
-        run: node test/run.js --app dist/win-unpacked/resources/app.asar
+        run: npm run test:packaged
 
       - name: Kurulum testi (kur, aç, kaldır)
         run: node test/installer.js
@@ -72,7 +80,7 @@ jobs:
       # Store paketi GitHub sürümüne eklenmez (imzasızdır, Store dışında kurulamaz).
       # Actions sayfasından indirilip Partner Center'a yüklenir.
       - name: Store paketini sakla
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Store-paketi-${{ steps.meta.outputs.version }}
           path: dist/Swashly-${{ steps.meta.outputs.version }}.appx
@@ -80,24 +88,73 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-      - name: Taslak sürüm oluştur
+      - name: Yayın dosyalarını ve notlarını hazırla
         env:
-          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
           $setup = "dist/Swashly-$env:VERSION-setup.exe"
           $portable = "dist/Swashly-$env:VERSION-portable.exe"
-          # latest.yml ve .blockmap: uygulama içi otomatik güncelleme bu dosyaları okur.
           $files = @($setup, $portable, "$setup.blockmap", 'dist/latest.yml')
-          foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Derlenen dosya bulunamadı: $f" } }
-          $title = node scripts/release-notes.js $env:VERSION release-notes.md $setup $portable
-          if ($LASTEXITCODE) { throw 'Sürüm notu hazırlanamadı.' }
-          gh release create $env:GITHUB_REF_NAME @files --draft --verify-tag --title "$title" --notes-file release-notes.md
-          if ($LASTEXITCODE) { throw 'Sürüm oluşturulamadı.' }
-          "### Taslak sürüm hazır: $title" >> $env:GITHUB_STEP_SUMMARY
-          Get-Content release-notes.md -Encoding utf8 >> $env:GITHUB_STEP_SUMMARY
-          "`n### Microsoft Store paketi`nBu sayfanın altındaki **Artifacts** bölümünden indirip Partner Center'a yükleyin.`n" >> $env:GITHUB_STEP_SUMMARY
-          '```' >> $env:GITHUB_STEP_SUMMARY
+          New-Item -ItemType Directory -Path bundle | Out-Null
+          foreach ($file in $files) {
+            if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Dosya eksik: $file" }
+            Copy-Item -LiteralPath $file -Destination bundle
+          }
+          $title = node scripts/release-notes.js $env:VERSION bundle/notes.md $setup $portable
+          if ($LASTEXITCODE -or !$title) { throw 'Sürüm notu hazırlanamadı.' }
+          Set-Content -LiteralPath bundle/title.txt -Value $title -Encoding utf8
+          $hashes = @{}
+          foreach ($f in Get-ChildItem -LiteralPath bundle -File) {
+            $hashes[$f.Name] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash
+          }
+          $hashes | ConvertTo-Json | Set-Content -LiteralPath bundle/hashes.json -Encoding utf8
+          '### Microsoft Store paketi' >> $env:GITHUB_STEP_SUMMARY
           Get-Content store-check.txt -Encoding utf8 >> $env:GITHUB_STEP_SUMMARY
-          '```' >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Taslak dosyalarını bu çalışmaya kaydet
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: github-release
+          path: bundle/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+
+  # Yazma izni yalnızca bu bağımsız iştedir. Depoyu indirme veya proje kodu çalıştırma.
+  draft:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Yalnızca bu derlemenin dosyalarını indir
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: github-release
+          path: bundle
+          digest-mismatch: error
+
+      - name: Dosyaları doğrula ve yalnızca taslak oluştur
+        shell: pwsh
+        working-directory: bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:GITHUB_REF_NAME -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Geçersiz sürüm etiketi.' }
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $setup = "Swashly-$version-setup.exe"
+          $files = @($setup, "Swashly-$version-portable.exe", "$setup.blockmap", 'latest.yml')
+          $hashes = Get-Content -LiteralPath hashes.json -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
+          foreach ($file in ($files + @('notes.md','title.txt'))) {
+            $item = Get-Item -LiteralPath $file -ErrorAction Stop
+            if ($item.LinkType -or $item.PSIsContainer -or !$item.Length) { throw "Geçersiz dosya: $file" }
+            $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+            if ($hash -cne $hashes[$file]) { throw "Dosya özeti uyuşmuyor: $file" }
+          }
+          $title = (Get-Content -LiteralPath title.txt -Raw -Encoding utf8).Trim()
+          if (!$title.StartsWith("Swashly $version ") -or $title -match '[\r\n]') { throw 'Sürüm başlığı uyuşmuyor.' }
+          gh release create $env:GITHUB_REF_NAME @files --draft --verify-tag --repo $env:GITHUB_REPOSITORY --title "$title" --notes-file notes.md
+          if ($LASTEXITCODE) { throw 'Taslak oluşturulamadı.' }
+          "### Taslak sürüm hazır: $title" >> $env:GITHUB_STEP_SUMMARY
+          Get-Content notes.md -Encoding utf8 >> $env:GITHUB_STEP_SUMMARY

@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Sıcak İsviçre porselen seramik yüzeyi -->
+    <linearGradient id="ceramicBg" x1="0.18" y1="0" x2="0.82" y2="1">
+      <stop offset="0%" stop-color="#F7F4ED"/>
+      <stop offset="56%" stop-color="#F2EDE3"/>
+      <stop offset="100%" stop-color="#E5DED0"/>
+    </linearGradient>
+    <radialGradient id="ceramicSheen" cx="0.28" cy="0.15" r="0.72">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ceramicRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="45%" stop-color="#DDD5C6" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#BFB5A4" stop-opacity="0.72"/>
+    </linearGradient>
+    <!-- Derin baskı mürekkebi -->
+    <linearGradient id="inkGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1C1D22"/>
+      <stop offset="100%" stop-color="#111216"/>
+    </linearGradient>
+    <!-- Swashly mercan şerit -->
+    <linearGradient id="coralGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FF7A48"/>
+      <stop offset="55%" stop-color="#FF6B3D"/>
+      <stop offset="100%" stop-color="#E84D20"/>
+    </linearGradient>
+    <!-- Kaligrafik mercan swash yayı (hem çizim hem tam simetrik negatif uzay kesiti için tek yol) -->
+    <path id="swashPath"
+          d="M 122 138
+             C 145 184, 196 204, 260 228
+             C 332 254, 386 286, 392 374
+             C 368 326, 316 304, 248 280
+             C 178 254, 120 222, 122 138 Z"/>
+    <!-- Mürekkep gövdesini üstte ve altta birebir eşit aralıkla kesen maske -->
+    <mask id="swashCut">
+      <rect width="512" height="512" fill="#FFFFFF"/>
+      <use href="#swashPath" fill="#000000" stroke="#000000" stroke-width="30" stroke-linejoin="round" stroke-linecap="round"/>
+    </mask>
+  </defs>
+
+  <!-- Modern sürekli süperelips seramik squircle (4 dış köşe %100 saydam) -->
+  <path d="M 256 16
+           C 454 16, 496 58, 496 256
+           C 496 454, 454 496, 256 496
+           C 58 496, 16 454, 16 256
+           C 16 58, 58 16, 256 16 Z"
+        fill="url(#ceramicBg)"/>
+  <path d="M 256 16
+           C 454 16, 496 58, 496 256
+           C 496 454, 454 496, 256 496
+           C 58 496, 16 454, 16 256
+           C 16 58, 58 16, 256 16 Z"
+        fill="url(#ceramicSheen)"/>
+  <!-- İnce dış kenar konturu (açık ve koyu görev çubuklarında net ayrım) -->
+  <path d="M 256 18
+           C 452 18, 494 60, 494 256
+           C 494 452, 452 494, 256 494
+           C 60 494, 18 452, 18 256
+           C 18 60, 60 18, 256 18 Z"
+        fill="none" stroke="#C4BA9F" stroke-opacity="0.45" stroke-width="3"/>
+  <path d="M 256 21
+           C 449 21, 491 63, 491 256
+           C 491 449, 449 491, 256 491
+           C 63 491, 21 449, 21 256
+           C 21 63, 63 21, 256 21 Z"
+        fill="none" stroke="url(#ceramicRim)" stroke-width="3"/>
+
+  <!-- Klasik serif tipografi gövdesi (swash kesiti ile simetrik iki parça) -->
+  <path mask="url(#swashCut)" fill="url(#inkGrad)"
+        d="M 162 96
+           L 350 96
+           C 353 96, 355 98, 355 101
+           L 355 121
+           C 355 125, 352 127, 348 127
+           C 318 129, 304 141, 304 170
+           L 304 342
+           C 304 371, 318 383, 348 385
+           C 352 385, 355 387, 355 391
+           L 355 411
+           C 355 414, 353 416, 350 416
+           L 162 416
+           C 159 416, 157 414, 157 411
+           L 157 391
+           C 157 387, 160 385, 164 385
+           C 194 383, 208 371, 208 342
+           L 208 170
+           C 208 141, 194 129, 164 127
+           C 160 127, 157 125, 157 121
+           L 157 101
+           C 157 98, 159 96, 162 96 Z"/>
+
+  <!-- Kaligrafik mercan swash yayı -->
+  <use href="#swashPath" fill="url(#coralGrad)"/>
+</svg>

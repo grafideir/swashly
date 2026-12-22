@@ -61,7 +61,7 @@ function markup() {
     ${savedControls()}
     <div class="pair-controls">
       ${roleControls('head')}
-      <button class="btn" id="pairSwap" title="${esc(t('Yer değiştir'))}" aria-label="${esc(t('Yer değiştir'))}">⇄</button>
+      <button class="btn" id="pairSwap" title="${esc(t('Yer değiştir'))}" aria-label="${esc(t('Yer değiştir'))}">${icons.swap}</button>
       ${roleControls('body')}
     </div>
     <div class="pair-tools"><span>${t('Yazmak için örnek metne tıklayın.')}</span>

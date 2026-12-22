@@ -8,6 +8,7 @@ import { ensureFace, requestFace } from './fontload.js';
 import { updateStatusText } from './update.js';
 import { t, LOCALE } from './i18n.js';
 import { applyTheme } from './theme.js';
+import { applyEffects, pulseActivation, updateDot, popFavorite } from './motion.js';
 import { renderPair, refreshPair, refreshSuggestions } from './pairing.js';
 import { OT_GROUPS, OT_DEFAULT_ON, visibleFeatures, featureName, featureGroup, featureSample, featureSettingsCss, featureState } from './opentype.js';
 
@@ -168,7 +169,7 @@ function renderDetailHead() {
     <button class="icon-btn" id="dMore" title="${esc(t('Diğer'))}">${icons.more}</button>`;
   $('#dBack').onclick = () => ctx.showFontsPage();
   $('#dToggle').onclick = () => toggleStyles(fam.styles);
-  $('#dFav').onclick = () => toggleFavorite(fam.styles);
+  $('#dFav').onclick = () => { toggleFavorite(fam.styles); popFavorite($('#dFav')); };
   $('#dCol').onclick = e => menuAt(e.currentTarget, [{ header: t('Koleksiyona ekle') },
     ...collectionChoices().map(c => ({ label: c.label, action: () => addToCollection(c.id, ids) })),
     { sep: true }, { label: t('Yeni koleksiyon…'), action: async () => { const n = await prompt(t('Yeni koleksiyon adı')); if (n) newCollection(n, ids); } }]);
@@ -187,7 +188,13 @@ function renderDetailHead() {
 
 function updateDetailDots() {
   renderDetailHead();
-  $$('#dBody .style-row').forEach(r => { const d = $('.dot', r); if (d) d.className = 'dot ' + (S.activeSet.has(r.dataset.id) ? 'on' : ''); });
+  const newlyOn = [];
+  $$('#dBody .style-row').forEach(r => {
+    const d = $('.dot', r);
+    if (!d) return;
+    updateDot(d, S.activeSet.has(r.dataset.id) ? 'on' : '', newlyOn);
+  });
+  if (newlyOn.length && newlyOn.length <= 6) newlyOn.forEach(pulseActivation);
 }
 
 function renderDetailBody() {
@@ -352,6 +359,7 @@ async function renderOpenType(body) {
     const next = 1 - featureState(on, tag);
     if (next === (OT_DEFAULT_ON.has(tag) ? 1 : 0)) delete on[tag]; else on[tag] = next;
     apply();
+    if (next === 1) pulseActivation($('.dot', c));
   };
   $('#otReset').onclick = () => { if (!detail) return; detail.ot = null; renderOpenType(body); };
   $('#otCopy').onclick = () => {
@@ -744,11 +752,14 @@ function renderCompareBody() {
 }
 
 function updateCompareDots() {
+  const newlyOn = [];
   $$('#cBody .cmp-row').forEach(r => {
     const fam = S.famByKey.get(r.dataset.key);
     const d = $('.dot', r);
-    if (fam && d) d.className = 'dot ' + stateOf(fam.styles.map(s => s.id));
+    if (!fam || !d) return;
+    updateDot(d, stateOf(fam.styles.map(s => s.id)), newlyOn);
   });
+  if (newlyOn.length && newlyOn.length <= 6) newlyOn.forEach(pulseActivation);
 }
 
 // =====================================================================
@@ -839,44 +850,112 @@ function renderAuto() {
 // =====================================================================
 // Ayarlar
 // =====================================================================
-// Sistem: Windows'un açık/koyu moduna uyar; kartı yarısı Grafit, yarısı Açık.
-const THEMES = [['system', 'Sistem', ['#0c0d10', '#14161a', '#ffffff', '#eef0f3']], ['dark', 'Grafit', ['#0c0d10', '#14161a', '#ff6b3d']], ['light', 'Açık', ['#eef0f3', '#ffffff', '#e5532a']], ['midnight', 'Gece mavisi', ['#0b0f1a', '#111727', '#5b8cff']],
-  ['nord', 'Nord', ['#262b35', '#2e3440', '#88c0d0']], ['rose', 'Gül', ['#1b1316', '#221a1d', '#ec6f91']], ['forest', 'Orman', ['#101612', '#151d18', '#7ccf8a']], ['paper', 'Kâğıt', ['#e9e3d6', '#f6f1e6', '#c0602f']]];
+// Sistem: Windows'un açık/koyu moduna uyar; diğerleri minyatür İsviçre Seramik pencere önizlemesi.
+const THEMES = [
+  ['system', 'Sistem', ['#111216', '#15161a', '#f7f4ed', '#ece7dc']],
+  ['dark', 'Grafit', ['#111216', '#15161a', '#ff6b3d', '#f4f1ea']],
+  ['light', 'Açık', ['#f2eee5', '#f7f4ed', '#eb5224', '#141519']],
+  ['midnight', 'Gece mavisi', ['#0f1523', '#111727', '#5b8cff', '#e4e9f7']],
+  ['nord', 'Nord', ['#2b303b', '#2e3440', '#88c0d0', '#eceff4']],
+  ['rose', 'Gül', ['#1f171a', '#221a1d', '#ec6f91', '#f5e6ea']],
+  ['forest', 'Orman', ['#131a16', '#151d18', '#7ccf8a', '#e3efe6']],
+  ['paper', 'Kâğıt', ['#f1ebdd', '#f7f2e6', '#c85224', '#231f1a']]
+];
+
+function themeCardHtml(k, l, c, on) {
+  const preview = k === 'system'
+    ? `<div class="sw split">${c.map(x => `<i style="background:${x}"></i>`).join('')}</div>`
+    : `<div class="sw"><div class="sw-side" style="background:${c[0]}"><b style="background:${c[3]}"></b><b style="background:${c[3]};width:68%"></b></div><div class="sw-main" style="background:${c[1]}"><div class="sw-line" style="background:${c[3]}"></div><div class="sw-pill" style="background:${c[2]}"></div></div></div>`;
+  return `<button class="theme-swatch ${on ? 'on' : ''}" data-theme="${k}">${preview}<span>${esc(t(l))}</span></button>`;
+}
+
+function showInterfaceFonts() {
+  const fonts = [
+    ['ui', 'Instrument Sans', t('Menüler ve düğmeler')],
+    ['editorial', 'Newsreader', t('Sayfa başlıkları')],
+    ['mono', 'JetBrains Mono', t('Ölçüler ve kısayollar')]
+  ];
+  openModal(`<h2 id="typeHeading">${t('Arayüz yazı tipleri')}</h2>
+    ${fonts.map(([style, family, role]) => `<div class="type-row"><span class="type-sample" style="font-family:var(--font-${style})">${family}</span><span>${role}</span></div>`).join('')}
+    <details class="type-license"><summary>${t('Lisans')} · SIL Open Font License 1.1</summary><pre id="fontLicense" lang="en">${t('Okunuyor…')}</pre></details>
+    <div class="foot"><button class="btn primary" id="fontOK">${t('Tamam')}</button></div>`, m => {
+    const pane = $('#fontLicense', m);
+    const ok = $('#fontOK', m);
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-labelledby', 'typeHeading');
+    ok.onclick = () => { closeModal(); $('#sFonts')?.focus(); };
+    ok.focus();
+    fetch('fonts/LICENSES.txt').then(r => {
+      if (!r.ok) throw new Error(r.statusText);
+      return r.text();
+    }).then(text => { pane.textContent = text; })
+      .catch(() => { pane.textContent = t('Lisans metni okunamadı.'); });
+  });
+}
 
 function renderSettings() {
   const st = S.st.settings;
   const page = $('#settingsPage');
+  const effects = [
+    ['plain', icons.dimLight, t('Sade'), t('Sabit görünüm, ışık efektleri kapalı')],
+    ['studio', icons.softLight, t('Stüdyo'), t('Yumuşak ışık ve akıcı geçişler')],
+    ['vivid', icons.brightLight, t('Canlı'), t('Daha parlak ışık ve belirgin geçişler')]
+  ];
+  const effectNote = () => effects.find(([key]) => key === st.effects)?.[3] || '';
   const langOpt = (v, l) => `<option value="${v}" ${(st.lang || 'auto') === v ? 'selected' : ''}>${l}</option>`;
   page.innerHTML = `<div class="page-head"><h1>${t('Ayarlar')}</h1></div><div class="page-body"><div class="settings">
     <h2 class="sec">${t('Görünüm')}</h2>
-    <div class="field"><div class="lbl"><b>${t('Renk teması')}</b><span>${t('Uygulamanın tamamı için')}</span></div><div class="ctl themes">${THEMES.map(([k, l, c]) =>
-      `<button class="theme-swatch ${st.theme === k ? 'on' : ''}" data-theme="${k}"><div class="sw">${c.map(x => `<i style="background:${x}"></i>`).join('')}</div><span>${esc(t(l))}</span></button>`).join('')}</div></div>
-    <div class="field"><div class="lbl"><b>${t('Dil · Language')}</b><span>${t('Değiştirince arayüz yeniden yüklenir')}</span></div>
-      <div class="ctl"><select id="sLang" style="max-width:260px">${langOpt('auto', esc(t('Otomatik (Windows dili)')))}${langOpt('tr', 'Türkçe')}${langOpt('en', 'English')}</select></div></div>
+    <div class="settings-card">
+      <div class="field"><div class="lbl"><b>${t('Renk teması')}</b><span>${t('Uygulamanın tamamı için')}</span></div><div class="ctl themes">${THEMES.map(([k, l, c]) => themeCardHtml(k, l, c, st.theme === k)).join('')}</div></div>
+      <div class="field effect-field">
+        <div class="lbl"><b id="effectLabel">${t('Işık ve hareket')}</b>
+          <span id="effectNote" aria-live="polite"><span class="effect-detail">${effectNote()}</span><span class="effect-system">${t('Windows ayarı nedeniyle hareketler kapalı.')}</span></span>
+        </div>
+        <div id="sEffects" role="radiogroup" aria-labelledby="effectLabel" aria-describedby="effectNote">
+          ${effects.map(([key, icon, name, note]) => `<label title="${esc(note)}"><input type="radio" name="effects" value="${key}" ${key === st.effects ? 'checked' : ''}><span>${icon}${name}</span></label>`).join('')}
+        </div>
+      </div>
+      <div class="field"><div class="lbl"><b>${t('Dil · Language')}</b><span>${t('Değiştirince arayüz yeniden yüklenir')}</span></div>
+        <div class="ctl"><select id="sLang" style="max-width:260px">${langOpt('auto', esc(t('Otomatik (Windows dili)')))}${langOpt('tr', 'Türkçe')}${langOpt('en', 'English')}</select></div></div>
+    </div>
     <h2 class="sec">${t('Kitaplık')}</h2>
-    <div class="field"><div class="lbl"><b>${t('Font klasörleri')}</b><span>${esc(t('{folders} klasör · {fonts} yerel font', { folders: S.st.folders.length, fonts: S.fonts.filter(f => f.source === 'local').length }))}</span></div>
-      <div class="ctl" style="flex-direction:column;align-items:stretch">${S.st.folders.map(f => `<div style="display:flex;gap:6px;align-items:center"><span class="path" style="flex:1" title="${esc(f.path)}">${esc(f.path)}</span><label class="check" title="${esc(f.autoBlocked ? t('Senkron klasöründe kullanılamaz') : t('Bu klasöre sonradan gelen fontlar kendiliğinden etkinleşir'))}"><input type="checkbox" data-autofolder="${f.id}" ${f.autoActivate === true ? 'checked' : ''} ${f.autoBlocked ? 'disabled' : ''}>${t('Yeni fontları otomatik etkinleştir')}</label><button class="btn ghost" data-rmfolder="${f.id}">${t('Kaldır')}</button></div>`).join('')}
-      <div style="display:flex;gap:8px"><button class="btn" id="sAddFolder">${icons.folderPlus}${t('Klasör ekle')}</button><button class="btn ghost" id="sRescan">${icons.sync}${t('Yeniden tara')}</button></div></div></div>
-    <div class="field"><div class="lbl"><b>Google Fonts</b><span>${esc(t('{n} stil · Etkinleştirilen fontlar indirilip önbelleğe alınır', { n: S.fonts.filter(f => f.source === 'google').length }))}</span></div>
-      <div class="ctl"><label class="check"><input type="checkbox" id="sGoogle" ${S.st.providers.google !== false ? 'checked' : ''}>${t('Sağlayıcı açık')}</label><button class="btn ghost" id="sGRefresh">${icons.sync}${t('Kataloğu yenile')}</button></div></div>
+    <div class="settings-card">
+      <div class="field"><div class="lbl"><b>${t('Font klasörleri')}</b><span>${esc(t('{folders} klasör · {fonts} yerel font', { folders: S.st.folders.length, fonts: S.fonts.filter(f => f.source === 'local').length }))}</span></div>
+        <div class="ctl" style="flex-direction:column;align-items:stretch">${S.st.folders.map(f => `<div class="folder-row"><span class="path" title="${esc(f.path)}">${esc(f.path)}</span><label class="check" title="${esc(f.autoBlocked ? t('Senkron klasöründe kullanılamaz') : t('Bu klasöre sonradan gelen fontlar kendiliğinden etkinleşir'))}"><input type="checkbox" data-autofolder="${f.id}" ${f.autoActivate === true ? 'checked' : ''} ${f.autoBlocked ? 'disabled' : ''}>${t('Yeni fontları otomatik etkinleştir')}</label><button class="btn ghost" data-rmfolder="${f.id}">${t('Kaldır')}</button></div>`).join('')}
+        <div style="display:flex;gap:8px"><button class="btn" id="sAddFolder">${icons.folderPlus}${t('Klasör ekle')}</button><button class="btn ghost" id="sRescan">${icons.sync}${t('Yeniden tara')}</button></div></div></div>
+      <div class="field"><div class="lbl"><b>Google Fonts</b><span>${esc(t('{n} stil · Etkinleştirilen fontlar indirilip önbelleğe alınır', { n: S.fonts.filter(f => f.source === 'google').length }))}</span></div>
+        <div class="ctl"><label class="check" style="margin-bottom:0"><input type="checkbox" id="sGoogle" ${S.st.providers.google !== false ? 'checked' : ''}>${t('Sağlayıcı açık')}</label><button class="btn ghost" id="sGRefresh">${icons.sync}${t('Kataloğu yenile')}</button></div></div>
+    </div>
     <h2 class="sec">${t('Koleksiyon senkronizasyonu')}</h2>
-    <div class="field"><div class="lbl"><b>${t('Senkronizasyon klasörü')}</b><span>${t('OneDrive, Google Drive veya Dropbox içinde bir klasör seçin. Koleksiyonlar, favoriler, etiketler ve koleksiyonlardaki yerel font dosyaları bu klasör aracılığıyla bilgisayarlarınız arasında eşitlenir.')}</span></div>
-      <div class="ctl">${st.syncFolder ? `<span class="path" title="${esc(st.syncFolder)}">${esc(st.syncFolder)}</span><button class="btn" id="sSyncNow">${icons.sync}${t('Şimdi eşitle')}</button><button class="btn ghost" id="sSyncClear">${t('Kapat')}</button>` : `<button class="btn" id="sSyncPick">${icons.folder}${t('Klasör seç')}</button>`}</div></div>
+    <div class="settings-card">
+      <div class="field"><div class="lbl"><b>${t('Senkronizasyon klasörü')}</b><span>${t('OneDrive, Google Drive veya Dropbox içinde bir klasör seçin. Koleksiyonlar, favoriler, etiketler ve koleksiyonlardaki yerel font dosyaları bu klasör aracılığıyla bilgisayarlarınız arasında eşitlenir.')}</span></div>
+        <div class="ctl">${st.syncFolder ? `<span class="path" title="${esc(st.syncFolder)}">${esc(st.syncFolder)}</span><button class="btn" id="sSyncNow">${icons.sync}${t('Şimdi eşitle')}</button><button class="btn ghost" id="sSyncClear">${t('Kapat')}</button>` : `<button class="btn" id="sSyncPick">${icons.folder}${t('Klasör seç')}</button>`}</div></div>
+    </div>
     <h2 class="sec">${t('Otomatik aktivasyon')}</h2>
-    <div class="field"><div class="lbl"><b>${t('İzleme klasörü')}</b><span>${t('Belgelerdeki fontları otomatik etkinleştirir')}</span></div>
-      <div class="ctl">${st.watchFolder ? `<span class="path">${esc(st.watchFolder)}</span>` : `<span style="color:var(--muted)">${t('Kapalı')}</span>`}<button class="btn ghost" id="sAuto">${t('Ayarla')}</button></div></div>
+    <div class="settings-card">
+      <div class="field"><div class="lbl"><b>${t('İzleme klasörü')}</b><span>${t('Belgelerdeki fontları otomatik etkinleştirir')}</span></div>
+        <div class="ctl">${st.watchFolder ? `<span class="path">${esc(st.watchFolder)}</span>` : `<span style="color:var(--muted)">${t('Kapalı')}</span>`}<button class="btn ghost" id="sAuto">${t('Ayarla')}</button></div></div>
+    </div>
     <h2 class="sec">${t('Başlangıç ve tepsi')}</h2>
-    <div class="field"><div class="lbl"><b>${t('Windows açılınca başlat')}</b><span id="sStartupNote">${t('Oturum açınca Swashly tepside sessizce başlar; etkin fontlar ve izleme klasörü hazır olur.')}</span></div>
-      <div class="ctl"><label class="check"><input type="checkbox" id="sStartup" data-loading="1" disabled>${t('Açılışta başlat')}</label></div></div>
-    <div class="field"><div class="lbl"><b>${t('Kapatınca tepside çalışsın')}</b><span>${t('Pencereyi kapattığınızda Swashly saatin yanındaki simgede çalışmaya devam eder; izleme klasörü işlemeyi sürdürür. Tamamen kapatmak için simgeye sağ tıklayıp Çıkış’ı seçin.')}</span></div>
-      <div class="ctl"><label class="check"><input type="checkbox" id="sTray" ${st.tray !== false ? 'checked' : ''}>${t('Tepsi açık')}</label></div></div>
-    <div class="field"><div class="lbl"><b>${t('Çıkınca fontları kapat')}</b><span>${t('Swashly tamamen kapanınca etkin fontlar Windows’tan kaldırılır ve bir sonraki açılışta yeniden yüklenir. Windows kapanırken ve güncelleme kurulurken yapılmaz.')}</span></div>
-      <div class="ctl"><label class="check"><input type="checkbox" id="sDeactQuit" ${st.deactivateOnQuit ? 'checked' : ''}>${t('Çıkışta kaldır')}</label></div></div>
+    <div class="settings-card">
+      <div class="field"><div class="lbl"><b>${t('Windows açılınca başlat')}</b><span id="sStartupNote">${t('Oturum açınca Swashly tepside sessizce başlar; etkin fontlar ve izleme klasörü hazır olur.')}</span></div>
+        <div class="ctl"><label class="check" style="margin-bottom:0"><input type="checkbox" id="sStartup" data-loading="1" disabled>${t('Açılışta başlat')}</label></div></div>
+      <div class="field"><div class="lbl"><b>${t('Kapatınca tepside çalışsın')}</b><span>${t('Pencereyi kapattığınızda Swashly saatin yanındaki simgede çalışmaya devam eder; izleme klasörü işlemeyi sürdürür. Tamamen kapatmak için simgeye sağ tıklayıp Çıkış’ı seçin.')}</span></div>
+        <div class="ctl"><label class="check" style="margin-bottom:0"><input type="checkbox" id="sTray" ${st.tray !== false ? 'checked' : ''}>${t('Tepsi açık')}</label></div></div>
+      <div class="field"><div class="lbl"><b>${t('Çıkınca fontları kapat')}</b><span>${t('Swashly tamamen kapanınca etkin fontlar Windows’tan kaldırılır ve bir sonraki açılışta yeniden yüklenir. Windows kapanırken ve güncelleme kurulurken yapılmaz.')}</span></div>
+        <div class="ctl"><label class="check" style="margin-bottom:0"><input type="checkbox" id="sDeactQuit" ${st.deactivateOnQuit ? 'checked' : ''}>${t('Çıkışta kaldır')}</label></div></div>
+    </div>
     <h2 class="sec">${t('Güncellemeler')}</h2>
-    <div class="field"><div class="lbl"><b>${t('Yeni sürümleri denetle')}</b><span>${t('Açılışta ve açık kaldıkça 6 saatte bir GitHub’daki yayımlanmış sürümlere bakar. Hiçbir şey sormadan indirmez veya kurmaz.')}</span></div>
-      <div class="ctl"><label class="check"><input type="checkbox" id="sUpdAuto" ${st.checkUpdates !== false ? 'checked' : ''} ${S.update && S.update.store ? 'disabled' : ''}>${t('Otomatik denetle')}</label><span id="sUpdState" style="color:var(--muted);font-size:12.5px">${esc(updateStatusText())}</span><button class="btn ghost" id="sUpdNow" ${S.update && S.update.supported ? '' : 'disabled'}>${icons.sync}${t('Şimdi denetle')}</button></div></div>
+    <div class="settings-card">
+      <div class="field"><div class="lbl"><b>${t('Yeni sürümleri denetle')}</b><span>${t('Açılışta ve açık kaldıkça 6 saatte bir GitHub’daki yayımlanmış sürümlere bakar. Hiçbir şey sormadan indirmez veya kurmaz.')}</span></div>
+        <div class="ctl"><label class="check" style="margin-bottom:0"><input type="checkbox" id="sUpdAuto" ${st.checkUpdates !== false ? 'checked' : ''} ${S.update && S.update.store ? 'disabled' : ''}>${t('Otomatik denetle')}</label><span id="sUpdState" style="color:var(--muted);font-size:12.5px">${esc(updateStatusText())}</span><button class="btn ghost" id="sUpdNow" ${S.update && S.update.supported ? '' : 'disabled'}>${icons.sync}${t('Şimdi denetle')}</button></div></div>
+    </div>
     <h2 class="sec">${t('Hakkında')}</h2>
-    <div class="field"><div class="lbl"><b>Swashly ${esc(S.version || '')}</b><span>${t('Açık kaynaklı font yöneticisi · MIT lisansı')}</span></div><div class="ctl" style="color:var(--muted);font-size:12.5px">${esc(t('Aktivasyon: {how}', { how: S.activationAvailable ? t('Windows GDI (kurulumsuz, oturum boyunca)') : t('kullanılamıyor') }))} · ${esc(t('{f} aile / {s} stil', { f: S.families.length, s: S.fonts.length }))}</div></div>
+    <div class="settings-card">
+      <div class="field"><div class="lbl"><b>Swashly ${esc(S.version || '')}</b><span>${t('Açık kaynaklı font yöneticisi · MIT lisansı')}</span></div><div class="ctl" style="color:var(--muted);font-size:12.5px">${esc(t('Aktivasyon: {how}', { how: S.activationAvailable ? t('Windows GDI (kurulumsuz, oturum boyunca)') : t('kullanılamıyor') }))} · ${esc(t('{f} aile / {s} stil', { f: S.families.length, s: S.fonts.length }))}</div></div>
+      <div class="field"><div class="lbl"><b>${t('Arayüz yazı tipleri')}</b><span>Instrument Sans · Newsreader · JetBrains Mono</span></div>
+        <div class="ctl"><button class="btn" id="sFonts">${t('Örnekler ve lisans')}</button></div></div>
+    </div>
   </div></div>`;
   page.onclick = async e => {
     const th = e.target.closest('[data-theme]');
@@ -884,6 +963,7 @@ function renderSettings() {
     const rm = e.target.closest('[data-rmfolder]');
     if (rm) { if (await confirmDialog(t('Klasörü kaldır'), t('Klasör kitaplıktan kaldırılsın mı? Dosyalar diskte kalır.'), t('Kaldır'))) ctx.reload(await api.removeFolder(rm.dataset.rmfolder)); return; }
     const id = e.target.closest('button')?.id;
+    if (id === 'sFonts') showInterfaceFonts();
     if (id === 'sAddFolder') ctx.reload(await api.addFolder());
     if (id === 'sRescan') ctx.reload(await api.rescan());
     if (id === 'sGRefresh') { $('#loading').hidden = false; ctx.reload(await api.refreshProvider()); $('#loading').hidden = true; toast(t('Google kataloğu güncellendi')); }
@@ -894,6 +974,12 @@ function renderSettings() {
     if (id === 'sAuto') { showPage('auto'); $$('.rail-btn[data-page]').forEach(x => x.classList.toggle('active', x.dataset.page === 'auto')); }
   };
   $('#sUpdAuto').onchange = async e => { st.checkUpdates = e.target.checked; await api.set('settings', st); };
+  $('#sEffects').onchange = async e => {
+    st.effects = e.target.value;
+    applyEffects(st.effects);
+    $('#effectNote .effect-detail').textContent = effectNote();
+    await api.set('settings', st);
+  };
   $('#sTray').onchange = async e => { st.tray = e.target.checked; await api.set('settings', st); };
   page.onchange = async e => {
     const box = e.target.closest('[data-autofolder]');
@@ -926,6 +1012,7 @@ export function showHelp() {
   const k = [['Ara', 'Ctrl+F'], ['Önizleme metnini düzenle', 'Ctrl+T'], ['Liste / ızgara', 'Ctrl+G'], ['Kenar çubuğu', 'Ctrl+B'], ['Klasör ekle', 'Ctrl+O'], ['Ayarlar', 'Ctrl+,'],
     ['Tümünü seç', 'Ctrl+A'], ['Çoklu seçim', 'Ctrl+tık / Shift+tık'], ['Boyutu büyüt / küçült', '+ / −'], ['Kapat / geri', 'Esc']];
   const tips = [
+    '• Ayarlar › Görünüm › Işık ve hareket bölümünde Sade, Stüdyo veya Canlı seçin. Windows’ta animasyonlar kapalıysa tercihiniz saklanır ve hareketler kapalı kalır.',
     '• Ctrl ile iki aile seçip “Font eşleştir”e tıklayın. Kendi başlığınızı ve gövde metninizi önizlemeye yazın.',
     '• “Çifti kaydet” ile tasarımınıza ad verin. Kayıtlı bir çifti seçip “Karşılaştır” ile aynı yazıyı iki farklı tasarımda görün.',
     '• “Galeri”de çift adı, font veya stil arayın. “Eksik fontu olanlar” ile dosyası taşınmış çiftleri bulup yeni stil seçin.',

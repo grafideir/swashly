@@ -12,6 +12,7 @@ import { emptyLimits, hasLimits, measureFields, updateLimits } from './discovery
 import { initUpdates } from './update.js';
 import { t, translateDom, LOCALE } from './i18n.js';
 import { applyTheme, watchSystemTheme } from './theme.js';
+import { initMotion, applyEffects, pulseActivation, updateDot, popFavorite } from './motion.js';
 
 const DEFAULT_TEXT = 'The quick brown fox jumps over the lazy dog.';
 const PRESETS = [
@@ -26,6 +27,7 @@ const PRESETS = [
 
 hydrateIcons();
 translateDom();
+initMotion();
 
 // ---------- Başlatma ----------
 api.on('progress', p => progress(p));
@@ -132,6 +134,7 @@ function applySettings() {
   document.body.className = document.body.className.replace(/\balign-\S+/g, '').trim();
   document.body.classList.add('align-' + (st.align || 'left'));
   applyTheme(st.theme);
+  applyEffects(st.effects);
   document.body.classList.toggle('no-sidebar', st.sidebar === false);
   document.body.style.setProperty('--lh', String(st.lineHeight || 1.25));
   $('#sizeSlider').value = st.size;
@@ -673,7 +676,7 @@ export function layoutList(rebuild) {
     const cols = Math.max(1, Math.floor((inner + geo.gap) / (target + geo.gap)));
     const cardW = (inner - (cols - 1) * geo.gap) / cols;
     const lines = Math.max(1, Math.min(4, Math.round(140 / (size * lh)) + 1));
-    const cardH = Math.round(54 + lines * size * lh);
+    const cardH = Math.round(68 + lines * size * lh);
     geo = { ...geo, cols, cardW, cardH, rowH: cardH + geo.gap, lines };
   } else {
     geo = { ...geo, cols: 1, rowH: Math.round(size * (lh + 0.05) + 44) };
@@ -788,12 +791,15 @@ onFaceState((alias, status) => {
 });
 
 function refreshDots() {
+  const newlyOn = [];
   for (const el of rendered.values()) {
     const item = el._item;
     if (!item) continue;
     const d = $('.dot', el);
-    d.className = 'dot ' + stateOf(item.styles.map(s => s.id));
+    updateDot(d, stateOf(item.styles.map(s => s.id)), newlyOn);
   }
+  // Toplu etkinleştirmede görsel yığılma olmasın: en fazla 6 görünür satırda ışık dalgası.
+  if (newlyOn.length && newlyOn.length <= 6) newlyOn.forEach(pulseActivation);
 }
 
 let raf = 0;
@@ -816,7 +822,11 @@ list.addEventListener('click', e => {
   const act = e.target.closest('[data-act]')?.dataset.act;
   const { key, item } = hit;
   if (act === 'toggle') { toggleStyles(item.styles); return; }
-  if (act === 'fav') { toggleFavorite(item.styles); return; }
+  if (act === 'fav') {
+    toggleFavorite(item.styles);
+    popFavorite(rendered.get(key)?.querySelector('[data-act="fav"]'));
+    return;
+  }
   if (act === 'collect') { collectMenu(targetFamilies(key), e.clientX, e.clientY); return; }
   if (act === 'more') { itemMenu(key, e.clientX, e.clientY); return; }
   if (e.ctrlKey || e.metaKey) { S.selection.has(key) ? S.selection.delete(key) : S.selection.add(key); S.lastClicked = key; updateSelection(); return; }

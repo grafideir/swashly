@@ -1,11 +1,12 @@
 {
   "name": "swashly",
   "productName": "Swashly",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Open-source font manager for Windows: activate fonts without installing, Google Fonts, collections, glyphs.",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "pretest": "node --test test/release-workflows.js",
     "test": "node test/run.js",
     "test:stress": "node test/run.js --stress",
     "test:packaged": "node test/run.js --all --app dist/win-unpacked/resources/app.asar",
@@ -81,13 +82,24 @@
     }
   },
   "dependencies": {
-    "electron-updater": "^6.8.11",
+    "electron-updater": "^6.8.12",
     "fontkit": "^3.1.1",
     "koffi": "^3.5.1"
   },
   "devDependencies": {
     "electron": "^45.8.2",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.1",
+    "js-yaml": "4.3.3",
+    "semver": "^7.8.6"
+  },
+  "overrides": {
+    "semver@~7.7.3": "7.8.6",
+    "minimatch@>=7 <11.0.8": "11.0.22",
+    "tar@<8.0.2": "8.1.12",
+    "plist@<5.0.1": "5.0.1",
+    "@electron/rebuild@4.2.1": {
+      "node-gyp": "13.2.0"
+    }
   },
   "allowScripts": {
     "koffi@3.5.1": true,

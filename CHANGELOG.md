@@ -5,6 +5,24 @@ oluşturulur; dosya boyutu ve SHA-256 değeri derleme sırasında eklenir. Yeni 
 buraya bir bölüm ekleyin, `package.json` içindeki sürümü güncelleyin, sonra etiketi gönderin
 (ayrıntılar README'nin "Sürüm yayınlama" bölümünde).
 
+## [1.8.0] – İsviçre Seramik ve Mürekkep
+
+### Yenilikler
+- **Yeni görünüm.** Swashly’nin yeni simgesi, yazı tipleri ve mercan vurguları listeden font eşleştirmeye kadar tüm arayüzde yerini aldı. Sekiz tema arasından seçiminizi küçük önizlemelerle yapın.
+- **Işık ve hareket.** Ayarlar › Görünüm bölümünde yumuşak geçişler için **Stüdyo**, daha belirgin ışık için **Canlı**, hareketsiz bir arayüz için **Sade** seçin. Varsayılan seçenek Stüdyo. Windows’ta animasyonları kapattığınızda Swashly seçiminizi saklar ve hareketleri durdurur.
+- **Etkileşimler.** Kartlarda ışık imleci izler. Sekme işareti yeni seçime kayar. Bir fontu etkinleştirdiğinizde satırda veya kartta kısa bir mercan parıltısı görünür.
+- **Çevrimdışı yazı tipleri.** Instrument Sans, Newsreader ve JetBrains Mono uygulamayla gelir. Örnekleri ve lisans metnini Ayarlar › Hakkında bölümünde inceleyebilirsiniz.
+- **Windows simgeleri.** Mağaza paketine açık ve koyu görev çubukları için beş boyutta arka plansız simgeler eklendi.
+- **Güncelleme güvenliği.** Uygulama içi güncellemelerde indirme adresi değiştiğinde hassas bağlantı bilgilerinin korunması güçlendirildi.
+
+### English
+- **A new look.** Swiss Ceramic and Ink brings a new app icon, typography and coral accents to the entire interface, from the font list to font pairing. Preview all eight themes in Settings.
+- **Light and motion.** Under Settings › Appearance, choose **Studio** (the default) for soft transitions, **Vivid** for brighter highlights or **Minimal** for a still interface. When animations are off in Windows, Swashly keeps your preference and pauses motion.
+- **Visual feedback.** Highlights follow your pointer across cards. The tab indicator slides into place, and activating a font briefly lights up its row or card in coral.
+- **Offline typefaces.** Instrument Sans, Newsreader and JetBrains Mono are included with the app. View samples and the license under Settings › About.
+- **Windows icons.** The Store package now includes unplated icons in five sizes for both light and dark taskbars.
+- **Update security.** The updater now better protects sensitive request headers when a download is redirected.
+
 ## [1.7.0] – Kayıtlı font çiftleri ve yan yana karşılaştırma
 
 ### Yenilikler

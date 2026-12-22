@@ -6,22 +6,22 @@ Windows için açık kaynaklı font yöneticisi. Fontları Windows'a **kurmadan*
 
 *An open-source font manager for Windows. Activate fonts without installing them, browse Google Fonts and your local folders in one library, organize collections, inspect glyphs and licensing.*
 
-![Koyu temada font listesi / Font list, dark theme](docs/screenshots/liste-koyu.png)
+![Grafit temada font listesi / Font list in the Graphite theme](docs/screenshots/grafit-liste.png)
 
 | Aile ayrıntıları / Family details | Glifler / Glyphs | Açık tema, ızgara / Light theme, grid |
 |---|---|---|
-| ![Playfair Display stilleri](docs/screenshots/ayrinti.png) | ![Playfair Display glifleri](docs/screenshots/glifler.png) | ![Başlıklar koleksiyonu, ızgara görünümü](docs/screenshots/izgara-acik.png) |
+| ![Georgia ailesinin dört stili](docs/screenshots/grafit-aile.png) | ![Georgia glifleri](docs/screenshots/grafit-glifler.png) | ![Açık temada yerel fontlar](docs/screenshots/seramik-izgara.png) |
 
 ## Kurulum / Installation
 
 - **Kurulum (önerilen):** [Releases](../../releases) sayfasından `Swashly-x.y.z-setup.exe` dosyasını indirip çalıştırın. Başlat menüsü ve masaüstü kısayolu oluşturur; Ayarlar → Uygulamalar'dan kaldırılabilir. Yönetici izni gerekmez (isterseniz tüm kullanıcılar için de kurulabilir).
 - **Taşınabilir:** `Swashly-x.y.z-portable.exe` kurulum gerektirmez; USB bellekten de çalışır.
-- Dosyalar dijital olarak imzalı olmadığı için Windows SmartScreen ilk açılışta uyarı gösterebilir (“Ek bilgi → Yine de çalıştır”). İndirdiğiniz dosyayı sürüm notundaki SHA-256 değeriyle doğrulayabilirsiniz.
+- GitHub'daki EXE dosyaları dijital imza taşımıyor. Windows ilk açılışta uyarı gösterebilir. Dosyanın SHA-256 değerini sürüm notundaki değerle karşılaştırın. Değerler farklıysa dosyayı çalıştırmayın.
 - Kaldırma ayarlarınızı ve kitaplığınızı silmez; bunlar `%APPDATA%\Swashly` klasöründe kalır.
 - **Güncellemeler:** Kurulu sürüm, GitHub'da yeni bir sürüm yayımlandığında sağ altta haber verir. "İndir" deyince indirir, SHA-512 ile doğrular ve "Yeniden başlat ve kur" ile kurar; siz onaylamadan hiçbir şey indirmez. Taşınabilir sürüm yalnızca haber verir. Ayarlar → Güncellemeler'den kapatılabilir.
-- **Kaynaktan:**
+- **Kaynaktan çalıştırma.** Windows ve Node.js 24 LTS (24.15.0 veya daha yeni bir 24.x sürümü) ile deneyin.
   ```
-  npm install
+  npm ci
   npm start
   ```
 - **Paketleme:** `npm run dist` → `dist/` klasöründe kurulum dosyası ve taşınabilir exe. `npm run dist:store` → Microsoft Store için MSIX paketi (`.appx`); Store sürümünü Store imzalar ve günceller, uygulamanın kendi güncelleyicisi orada kapalıdır.
@@ -73,7 +73,9 @@ Ayarlar ve kitaplık bilgisi `%APPDATA%\Swashly` klasöründe tutulur (uygulaman
 - **Koleksiyon senkronizasyonu** — koleksiyonlar, favoriler, etiketler ve aile adı düzeltmeleri OneDrive / Google Drive / Dropbox klasörü üzerinden bilgisayarlar arasında.
 - **Otomatik aktivasyon** — PSD, AI, PDF, SVG, IDML, HTML, CSS… belgelerindeki fontları bulup etkinleştirir; izleme klasörü.
 - **Canlı klasörler** — kitaplık klasörlerine eklenen ya da silinen fontlar yeniden taramadan listeye yansır. İsteğe bağlı **otomatik etkinleştirme klasörü**: sonradan gelen fontlar kendiliğinden etkinleşir (senkron klasöründe kapalı).
-- **Renk temaları** — Sistem (Windows açık / koyu moduna uyar), Koyu, Açık, Gece mavisi, Nord, Gül, Orman, Kâğıt.
+- **Renk temaları.** Sistem (Windows görünümünü izler), Grafit, Açık, Gece mavisi, Nord, Gül, Orman ve Kâğıt.
+- **Işık ve hareket.** Ayarlar › Görünüm bölümünde Sade, Stüdyo (varsayılan) veya Canlı seçin. Windows’ta animasyonları kapattığınızda seçiminiz saklanır ve hareketler durur.
+  *Choose Minimal, Studio (default) or Vivid under Settings › Appearance › Light and motion. Swashly respects the Windows animation setting.*
 - **Sistem tepsisi ve başlangıç** — pencere kapatılınca saatin yanındaki simgede çalışmaya devam eder (ayarlardan kapatılabilir); izleme klasörü işlemeyi sürdürür. İsteğe bağlı: Windows açılınca tepside başlar; çıkınca etkin fontları Windows'tan kaldırır.
 - **Türkçe ve İngilizce arayüz** — Windows diline göre kendiliğinden seçilir, Ayarlar'dan değiştirilebilir. *English UI: picked from the Windows language, changeable in Settings.*
 
@@ -81,7 +83,8 @@ Ayarlar ve kitaplık bilgisi `%APPDATA%\Swashly` klasöründe tutulur (uygulaman
 
 - Bu proje bağımsızdır; başka bir font yöneticisi ürünü veya Google ile bağlantılı değildir ve onlar tarafından desteklenmemektedir.
 - *This project is independent and is not affiliated with or endorsed by Google or any other font manager vendor.*
-- Uygulama hiçbir font dosyası içermez. Google Fonts fontları kendi açık lisanslarıyla (SIL OFL, Apache 2.0, UFL) sunulur. Yerel fontlarınızın lisans koşulları size aittir.
+- Arayüzde kullanılan Instrument Sans, Newsreader ve JetBrains Mono, [SIL Open Font License 1.1](renderer/fonts/LICENSES.txt) ile pakete dahildir. [Örnekleri ve lisansı](docs/screenshots/arayuz-yazi-tipleri.png) Ayarlar › Hakkında bölümünde çevrimdışı inceleyebilirsiniz. Google Fonts kataloğundaki ve kendi klasörlerinizdeki fontların ayrı lisansları vardır.
+  *Swashly includes Instrument Sans, Newsreader and JetBrains Mono for its interface. View samples and the license offline under Settings › About.*
 - Google Fonts kataloğu `fonts.google.com/metadata/fonts` ve `fonts.googleapis.com/css2` adreslerinden okunur. Bunlar herkese açık ama resmî olarak belgelenmiş bir API değildir; Google değiştirirse güncelleme gerekebilir.
 
 ## Güvenlik / Security
@@ -98,7 +101,7 @@ Ayarlar ve kitaplık bilgisi `%APPDATA%\Swashly` klasöründe tutulur (uygulaman
 Testler uygulamayı gerçekten açar, geçici bir profille adımları çalıştırır ve sonuçları denetler. Yalnızca Windows'ta çalışır. Test fontları Windows'un Arial'ından türetilir; repoda font dosyası yoktur.
 
 ```
-npm test                 # temel paket: işlevler, güvenlik, kötü niyetli fontlar, senkron, çökme (~40 sn)
+npm test                 # yayın ayarları, temel işlevler, güvenlik, senkron ve çökme testleri
 npm run test:stress      # yoğun kullanım: toplu etkinleştirme, eşzamanlı istekler, 300 MB belge, arayüz (~3 dk)
 npm run test:packaged    # hepsi, paketlenmiş uygulamaya karşı (önce npm run dist)
 npm run test:installer -- --yes   # kurulum dosyasını gerçekten kurar, açar ve kaldırır (CI'da her seferinde çalışır)
@@ -109,6 +112,7 @@ node test/run.js crash   # adında "crash"/"çökme" geçen testler; --verbose i
 | Dosya | Neyi denetler |
 |---|---|
 | `smoke.test.js` | Açılış, tarama, etkinleştirme, Bilgi sekmesi, kopyalama, CSS |
+| `design.test.js` | Logo ve görev çubuğu simgeleri, temalar, ışık ve hareket, dar görünüm, arayüz yazı tipleri ve lisans metni |
 | `security.test.js` | Dosya çalıştırma (RCE), `fontfile://` protokolünden dosya sızması, ayar dayatma, dış siteye gezinme, geçersiz IPC |
 | `hostile-fonts.test.js` | XSS içeren adlar, yön değiştirme karakterleri, bozuk/rastgele/boş dosyalar, TTC bombası |
 | `sync.test.js` | Kötü niyetli senkron dosyası, prototip kirletme, çoğalan koleksiyonlar |
@@ -140,12 +144,12 @@ Yeni sürüm için:
 
 1. `CHANGELOG.md`'nin en üstüne `## [1.0.2] – Başlık` bölümünü yazın (Türkçe notlar ve kısa bir `### English` bölümü).
 2. Sürümü güncelleyin: `npm version 1.0.2 --no-git-tag-version` (`package.json` ve `package-lock.json`).
-3. Değişiklikleri `main`'e gönderin, sonra etiketi gönderin:
+3. Önce çalışma dalını gönderin. `test-and-build` başarıyla tamamlanınca doğrulanan kaydı `main` dalına alın. Ana dalın testlerinden sonra depo yöneticisi olarak etiket oluşturup gönderin. Önceki etiketler değiştirilemez.
    ```
    git tag v1.0.2
    git push origin v1.0.2
    ```
-4. Actions'taki **Release** iş akışı bitince (~10 dk) GitHub → **Releases**'ta taslak sürüm belirir. Gözden geçirip **Publish release** ile yayınlayın.
+4. Actions'taki **Release** iş akışı bitince (~10 dk) GitHub → **Releases**'ta taslak sürüm belirir. İki EXE dosyasını, kurulumun .blockmap dosyasını, latest.yml içeriğini ve iki dilde notları doğrulayın. **Publish release** ile yayımlanınca dosyalar ve etiket kilitlenir.
 5. Microsoft Store: aynı iş akışının sayfasında, en alttaki **Artifacts** bölümünden `Store-paketi-1.0.2`'yi indirip zip'ten çıkarın. Partner Center → Swashly → **Update** (yeni gönderim) → **Packages**'a yükleyin, gerekirse "What's new" alanını doldurup **Submit for certification**'a basın. Ayrıntılar: [docs/store/listing.md](docs/store/listing.md).
 
 Etiket `package.json` sürümüyle eşleşmezse, `CHANGELOG.md`'de bölüm yoksa ya da bir test başarısız olursa sürüm oluşturulmaz.
