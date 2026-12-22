@@ -949,6 +949,32 @@ module.exports = [
     }
   },
   {
+    name: 'otomatik klasör: üst klasör açıkken eşitleme altındaki font pasif kalır',
+    timeout: 60,
+    prepare(ctx) {
+      const root = path.join(ctx.dir, 'Kitaplık'), syncFolder = path.join(root, 'Ortak');
+      uniqueFonts(path.join(root, 'Ortak-Yerel'), 1, 'Vm');
+      uniqueFonts(path.join(syncFolder, 'Alt'), 1, 'Vp');
+      ctx.writeLibrary({ folders: [{ id: 'kok', path: root, autoActivate: true }], settings: { syncFolder } });
+      fs.writeFileSync(path.join(ctx.userData, 'auto-known.json'), JSON.stringify({ kok: [] }));
+    },
+    steps: [{ js: async (_, h) => {
+      await h.booted();
+      const { S } = await import('./state.js');
+      const active = name => S.st.active.some(id => id.includes(name));
+      await h.until(() => active('Vm001'), 9000);
+      await h.sleep(400);
+      return { normal: active('Vm001'), shared: active('Vp001'),
+        seen: S.fonts.some(f => f.id.includes('Vp001')) };
+    } }],
+    check(r, t) {
+      const a = t.step(r, 0, 'eşitleme alt klasörü');
+      t.ok(a.seen, 'ortak dosya kitaplıkta var');
+      t.ok(a.normal, 'benzer adlı sıradan klasörde yeni font etkin');
+      t.equal(a.shared, false, 'eşitleme klasörünün altındaki font pasif');
+    }
+  },
+  {
     name: 'otomatik klasör: senkron klasöründe reddedilir',
     timeout: 60,
     prepare(ctx) {
